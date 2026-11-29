@@ -121,7 +121,7 @@ In A3 publish flow (implemented here if not done):
 7. Build notification queue list/filters.
 8. Implement retry with confirmation and refresh.
 9. Handle suppressed/failed states and sanitized errors.
-10. Add tests with MockWebServer and Compose UI.
+10. Add tests with MockWebServer and instrumented View/security tests.
 11. Add help text for manual resend limits.
 
 ## Acceptance criteria
@@ -143,7 +143,7 @@ In A3 publish flow (implemented here if not done):
 ## Test plan
 
 - MockWebServer: publish with notification fields, reminder 202, delay, reject, cancel, list, retry, recipient preview success/empty/error.
-- Compose UI: confirmations, validation, disabled states, filters, recipient count chip and paged preview panel.
+- Instrumented View/security tests: confirmations, validation, disabled states, filters, recipient count chip and paged preview panel.
 - Error/409 handling.
 - Accessibility: warnings, destructive dialogs, status text.
 - Manual: verify local provider logs and admin queue.

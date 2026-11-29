@@ -86,7 +86,7 @@ Let Bethany create reusable item templates with photos, ingredient lists, allerg
 6. Full-replacement save with error mapping.
 7. Deactivate flow.
 8. Unsaved-changes guard.
-9. Tests with MockWebServer and Compose UI.
+9. Tests with MockWebServer and instrumented View/security tests.
 10. Local previews/fixtures.
 
 ## Acceptance criteria
@@ -108,7 +108,7 @@ Let Bethany create reusable item templates with photos, ingredient lists, allerg
 
 - Unit: customization validation, allergen normalization, image size/compression.
 - MockWebServer: CRUD, upload error, validation error mapping.
-- Compose UI: create/edit, group/option reorder, deactivate confirm, unsaved guard.
+- Instrumented View/security tests: create/edit, group/option reorder, deactivate confirm, unsaved guard.
 - Instrumented: photo picker result and upload.
 - Accessibility: form labels, chip removal, reorder controls.
 

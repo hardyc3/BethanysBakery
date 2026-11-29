@@ -224,7 +224,7 @@ Local profile behavior:
 | W6 | `web/W6-confirmation-status.md` | Order received, payment/pickup details, status, updates |
 | W7 | `web/W7-history-cancel-prefs.md` | My orders, cancel, notification preferences/consent |
 | W8 | `web/W8-pwa-hardening.md` | PWA, a11y, e2e, security |
-| A1 | `android/A1-scaffold-pairing.md` | Compose scaffold, network, QR pairing bootstrap |
+| A1 | `android/A1-scaffold-pairing.md` | Java Views/XML scaffold, network, QR pairing bootstrap |
 | A2 | `android/A2-login-device.md` | Login, TOTP, device management |
 | A3 | `android/A3-menus-dates.md` | Overview/menu list and weekly menu editor, publish/cancel |
 | A4 | `android/A4-item-templates.md` | Templates, photos, ingredients, allergens, customizations |

@@ -16,7 +16,7 @@ Run every linter/formatter that applies to the changed scope:
 
 - Server: `./gradlew check` plus Checkstyle, Spotless, PMD, or equivalent tasks the project defines.
 - Web: `pnpm lint`, `pnpm format:check`, and TypeScript typecheck.
-- Android: `./gradlew lint` plus Kotlin/Compose static checks.
+- Android: `./gradlew lint` plus Java/Views/XML static checks.
 - All tracks: scan changed files for secrets, TODO/FIXME left behind, and debug output.
 
 Rules:

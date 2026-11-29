@@ -1,6 +1,6 @@
 # Bethany's Bakery Admin (Android)
 
-A1 scaffold: Compose/Material 3 admin app with secure device pairing, Keystore-backed EC identity, mTLS, certificate pinning, and authenticated networking. Login and admin screens arrive in A2.
+A1 scaffold: Java Views + XML resources admin app with secure device pairing, Keystore-backed EC identity, mTLS, certificate pinning, and authenticated networking. Uses Android ViewModel + LiveData, Retrofit/OkHttp/Gson converter, Hilt annotationProcessor, `java.util.concurrent` executors, and JUnit 5. Login and admin screens arrive in A2.
 
 Package: `com.bethanysbakery.admin`  
 Build types: `debug`, `release`  
@@ -13,12 +13,12 @@ app/src/main/java/com/bethanysbakery/admin/
   core/config      # build-time URL, pin, and debug policy
   core/network     # OkHttp/Retrofit, pinning, TLS, mTLS key manager, error mapping
   core/security    # Keystore EC key, CSR, AES-GCM secret files, expiry checks
-  core/storage     # DataStore metadata + encrypted API key/token files
-  core/ui          # theme, large-target status/loading/error components
+  core/storage     # SharedPreferences non-secret metadata + encrypted API key/token files
+  core/ui          # text-first certificate status badge and large-target Views
   core/error       # user-facing error messages
-  feature/pairing   # QR/manual entry, repository, ViewModel, screens
-  feature/login    # A1 post-pairing placeholder
-  navigation
+  feature/pairing   # QR/manual entry, repository, ViewModel, XML screens
+  feature/login    # A1 post-pairing placeholder Activity
+  QrScannerActivity # CameraX + ML Kit QR scanner Activity
 ```
 
 ## Requirements
@@ -33,10 +33,11 @@ app/src/main/java/com/bethanysbakery/admin/
 
 ```bash
 cd android-admin
-./gradlew test                         # JVM unit tests
-./gradlew lintDebug                    # Android lint
-./gradlew assembleDebug                # debug APK
-./gradlew connectedDebugAndroidTest    # Keystore/DataStore tests on device
+./gradlew test                                       # JVM unit tests (JUnit 5)
+./gradlew :app:compileDebugAndroidTestJavaWithJavac  # compile instrumented View/security tests
+./gradlew lintDebug                                  # Android lint
+./gradlew assembleDebug                              # debug APK
+./gradlew connectedDebugAndroidTest                  # instrumented View/security tests on device
 ```
 
 Release builds require pins:
@@ -73,11 +74,11 @@ Unknown `v`, malformed JSON, wrong hosts/paths, and blank codes are rejected bef
 
 - EC P-256 key generated in Android Keystore alias `device_key`; private key is non-exportable.
 - CSR built with BouncyCastle from that key; POST includes `pairingCode`, `deviceName`, `publicKeyPem`, `csrPem`, `appVersion`.
-- Response stores `deviceId`, API URL, and cert expiry in DataStore; API key and token files are encrypted with a Keystore AES-GCM key.
+- Response stores `deviceId`, API URL, and cert expiry in `SharedPreferences` (non-secret metadata); API key and token files are encrypted with a Keystore AES-GCM key.
 - Client certificate chain is stored only in an encrypted file.
 - Post-pairing requests use `X-Device-Key`, `X-App-Version`, `Accept: application/json`, and `X-Request-Id`; no header/body values are logged.
-- Cert expiry within 14 days shows a re-pair warning; expired cert returns to pairing.
-- Unpair clears DataStore, encrypted files, Keystore key entry, and in-memory API key.
+- Cert expiry within 14 days shows "Device certificate expiring; re-pair required"; expired cert returns to pairing.
+- Unpair clears `SharedPreferences`, encrypted files, Keystore key entry, and in-memory API key.
 
 ## Pinning handoff
 
