@@ -82,7 +82,7 @@ Provide bakery operations views: overview snapshot/bake readiness, pickup orders
 4. Order detail view and full admin action set with validations/confirmations and recipient preview counts/lists.
 5. Bake list view.
 6. Polling/refresh and 409/error handling.
-7. Tests (unit state mapping, MockWebServer, Compose UI) and fixtures.
+7. Tests (unit state mapping, MockWebServer, instrumented View/security tests) and fixtures.
 
 ## Acceptance criteria
 
@@ -98,7 +98,7 @@ Provide bakery operations views: overview snapshot/bake readiness, pickup orders
 
 - Unit: filter/status mapping, capacity math, money formatting.
 - MockWebServer: list/detail, payment, ready/complete/cancel/delay, bake list/summary, recipient preview.
-- Compose UI: chips/slots/cards/actions, recipient count chip and preview panel, confirmations, error states.
+- Instrumented View/security tests: chips/slots/cards/actions, recipient count chip and preview panel, confirmations, error states.
 - Accessibility: badges, action labels, readable kitchen/ops layout.
 
 ## Security checklist

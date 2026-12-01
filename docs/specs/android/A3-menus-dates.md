@@ -85,7 +85,7 @@ Let Bethany view/manage menus, edit the weekly menu (days, items summary, pickup
 6. Publish flow with notification messaging, recipient preview count/detail, and validation errors.
 7. Cancel flows and confirmations.
 8. Bottom nav and navigation to A4/A5/A6 screens.
-9. Tests (MockWebServer, Compose UI) and fixtures.
+9. Tests (MockWebServer, instrumented View/security tests) and fixtures.
 
 ## Acceptance criteria
 
@@ -101,7 +101,7 @@ Let Bethany view/manage menus, edit the weekly menu (days, items summary, pickup
 
 - Unit: date/timezone mapping, slot/window derivation, validation.
 - MockWebServer: menu/date CRUD, publish/cancel, validation errors.
-- Compose UI: overview, editor navigation, day switching, publish/cancel dialogs, recipient count chip and preview panel.
+- Instrumented View/security tests: overview, editor navigation, day switching, publish/cancel dialogs, recipient count chip and preview panel.
 - Accessibility: labels, controls, status badges, confirmations.
 
 ## Security checklist

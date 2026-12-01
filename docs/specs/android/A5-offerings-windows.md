@@ -67,7 +67,7 @@ Let Bethany configure bake-date offerings (price, bake limit, reserved/available
 5. Full offering create/edit with template snapshot, overrides, assignments.
 6. Window create/edit/delete with warnings/constraints.
 7. Error handling, save states, and navigation from A3 editor.
-8. Tests (unit mapping/validation, MockWebServer, Compose UI).
+8. Tests (unit mapping/validation, MockWebServer, instrumented View/security tests).
 
 ## Acceptance criteria
 
@@ -82,7 +82,7 @@ Let Bethany configure bake-date offerings (price, bake limit, reserved/available
 
 - Unit: money/quantity math, availability (`limit - reserved`), slot-to-window derivation, timezone/DST.
 - MockWebServer: window/offering CRUD, conflicts/validation.
-- Compose UI: editor fields, pickers, warnings, save/publish readiness.
+- Instrumented View/security tests: editor fields, pickers, warnings, save/publish readiness.
 - Accessibility: numeric/time inputs, labels, error text.
 
 ## Security checklist

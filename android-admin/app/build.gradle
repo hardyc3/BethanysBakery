@@ -1,0 +1,154 @@
+import java.net.URI
+import java.util.Locale
+
+plugins {
+    id 'com.android.application'
+    id 'com.google.dagger.hilt.android'
+}
+
+def pairUrl = providers.gradleProperty('APP_PAIR_URL').get()
+def adminApiUrl = providers.gradleProperty('APP_ADMIN_API_URL').get()
+def pins = (providers.gradleProperty('ADMIN_API_PINS').orNull?.trim()
+        ?: System.getenv('ADMIN_API_PINS') ?: '')
+        .split(',')
+        .collect { it.trim() }
+        .findAll { it }
+        .unique()
+def debugLanHosts = providers.gradleProperty('DEBUG_LAN_HOSTS').get()
+def debugPinning = providers.gradleProperty('ADMIN_API_PINNING_DEBUG').get().toBoolean()
+def testCaPem = providers.gradleProperty('ADMIN_TEST_CA_PEM').get()
+
+def configString = { String value -> '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"' }
+def pinPattern = ~/^sha256\/[A-Za-z0-9+\/]{43}=$/
+
+def requestsReleaseBuild = {
+    def requested = gradle.startParameter.taskNames.collect { it.toLowerCase(Locale.ROOT) }
+    requested.any { it.contains('release') || it in ['assemble', 'build', 'bundle', 'publish'] }
+}
+
+def validateReleaseConfig = {
+    if (pins.size() < 2) {
+        throw new GradleException(
+                'ADMIN_API_PINS needs at least one primary and one backup SPKI SHA-256 pin for release. ' +
+                'Pass -PADMIN_API_PINS=pin1,pin2 or set the ADMIN_API_PINS environment variable.')
+    }
+    def invalid = pins.find { !(it ==~ pinPattern) }
+    if (invalid != null) {
+        throw new GradleException("Invalid ADMIN_API_PINS entry: $invalid. Use sha256/<base64> SPKI pins.")
+    }
+
+    def pair = new URI(pairUrl)
+    def api = new URI(adminApiUrl)
+    def validReleaseUrl = { URI uri ->
+        uri.scheme == 'https' && uri.port == -1 && uri.userInfo == null &&
+                uri.query == null && uri.fragment == null && uri.host
+    }
+    if (!validReleaseUrl(pair) || !validReleaseUrl(api)) {
+        throw new GradleException('Release URLs must be HTTPS on default ports with no userinfo, query, or fragment.')
+    }
+    if (pair.host != api.host) {
+        throw new GradleException('Release APP_PAIR_URL and APP_ADMIN_API_URL must share one pinned host.')
+    }
+    if (pair.path != '/admin/v1/devices/pair' || api.path != '/admin/v1') {
+        throw new GradleException('Release URL paths must be /admin/v1/devices/pair and /admin/v1.')
+    }
+}
+
+android {
+    namespace = 'com.bethanysbakery.admin'
+    compileSdk = 37
+    compileSdkMinor = 2
+
+    defaultConfig {
+        applicationId = 'com.bethanysbakery.admin'
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = '1.0.0'
+
+        buildConfigField('String', 'APP_PAIR_URL', configString(pairUrl))
+        buildConfigField('String', 'APP_ADMIN_API_URL', configString(adminApiUrl))
+        buildConfigField('String', 'ADMIN_API_PINS', configString(pins.join(',')))
+        buildConfigField('String', 'DEBUG_LAN_HOSTS', configString(debugLanHosts))
+        buildConfigField('String', 'TEST_CA_PEM', configString(testCaPem))
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            buildConfigField('boolean', 'PINNING_ENABLED', debugPinning.toString())
+        }
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            buildConfigField('boolean', 'PINNING_ENABLED', 'true')
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    packaging {
+        resources {
+            // BouncyCastle ships the same licence file in three jars.
+            excludes += ['META-INF/LICENSE.md']
+        }
+    }
+
+    testOptions {
+        unitTests.all { test ->
+            test.useJUnitPlatform {
+                if (providers.gradleProperty('includeDockerIntegration').orNull?.toBoolean() == true) {
+                    includeTags 'docker-integration'
+                } else {
+                    excludeTags 'docker-integration'
+                }
+            }
+        }
+    }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.19.1'
+    implementation 'androidx.activity:activity:1.13.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel:2.10.0'
+    implementation 'androidx.lifecycle:lifecycle-livedata:2.10.0'
+
+    implementation 'com.google.dagger:hilt-android:2.60.1'
+    annotationProcessor 'com.google.dagger:hilt-compiler:2.60.1'
+
+    implementation 'com.squareup.retrofit2:retrofit:3.0.0'
+    implementation 'com.squareup.retrofit2:converter-gson:3.0.0'
+    implementation 'com.google.code.gson:gson:2.11.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
+
+    implementation 'androidx.camera:camera-camera2:1.7.0'
+    implementation 'androidx.camera:camera-lifecycle:1.7.0'
+    implementation 'androidx.camera:camera-view:1.7.0'
+    implementation 'com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1'
+
+    implementation 'org.bouncycastle:bcpkix-jdk18on:1.87'
+
+    testImplementation 'org.junit.jupiter:junit-jupiter:6.1.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    testImplementation 'com.squareup.okhttp3:mockwebserver3-junit4:5.5.1'
+    testImplementation 'com.squareup.okhttp3:okhttp-tls:5.5.1'
+    testImplementation 'org.testcontainers:testcontainers:1.21.4'
+    testImplementation 'org.testcontainers:junit-jupiter:1.21.4'
+
+    androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+    androidTestImplementation 'androidx.test:runner:1.7.0'
+    androidTestImplementation 'com.squareup.okhttp3:okhttp-tls:5.5.1'
+}
+
+// Variant-scoped validation cannot be bypassed by `assemble` or IDE builds.
+androidComponents.onVariants(androidComponents.selector().withBuildType('release')) { variant ->
+    if (requestsReleaseBuild()) validateReleaseConfig()
+}

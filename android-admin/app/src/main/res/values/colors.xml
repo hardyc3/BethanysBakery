@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bakery_cream">#FFF8ED</color>
+    <color name="bakery_brown">#6B3F2A</color>
+    <color name="status_valid">#2E7D32</color>
+    <color name="status_warning">#B9783F</color>
+    <color name="status_error">#B3261E</color>
+</resources>

@@ -1,7 +1,7 @@
 # Bethany's Bakery — Architecture
 
 Status: approved baseline  
-Last updated: 2026-11-20
+Last updated: 2026-11-29
 
 ## 1. Context
 
@@ -113,18 +113,19 @@ hostname is hardcoded in application code.
 
 ### Admin Android
 
-- Kotlin
-- Jetpack Compose
-- Hilt
-- Retrofit + OkHttp
-- Kotlin serialization
+- Java
+- Java Views + XML resources
+- Android ViewModel + LiveData
+- Hilt via `annotationProcessor`
+- Retrofit + OkHttp + Gson converter
+- `java.util.concurrent` executors
 - Android Photo Picker / CameraX
 - QR scanning
-- Android Keystore for device key, client certificate, API key, tokens
+- Android Keystore for device key, client certificate, API key, tokens; `SharedPreferences` for non-secret pairing metadata; encrypted files for secrets
 - Min SDK 26
 - Sideloaded APK
 - In-app version check
-- JUnit, MockWebServer, Compose UI tests
+- JUnit 5, MockWebServer, instrumented View/security tests
 
 ### Infrastructure
 
@@ -153,7 +154,7 @@ web/
   Dockerfile
   nginx.conf
 android-admin/
-  settings.gradle.kts
+  settings.gradle
   app/src/main/...
 infra/
   compose.dev.yml
@@ -193,8 +194,9 @@ is unauthenticated at the edge and HMAC-signature-verified at the origin.
 Cloudflare Tunnel is the only *public* ingress. The sole LXC host port is
 `0.0.0.0:9090/actuator/prometheus` for the Grafana LXC; the owner firewall allows
 only `PROMETHEUS_SCRAPE_CIDR`. There is no `/actuator/**` edge route.
-Cloudflare handles HTTPS certificates. No hostname is hardcoded in app code;
-`EdgeRequestFilter` matches paths only.
+Cloudflare handles HTTPS certificates. No hostname is hardcoded in production
+Java source; Android URLs come from build-time config and
+`EdgeRequestFilter` matches paths only. Test fixtures may name the public host.
 
 ## 8. Docker Compose topology
 
@@ -332,7 +334,7 @@ Configuration groups:
 - Signed, single-use IDs are not used as authorization.
 - Every admin mutation writes an audit event.
 - Input validation on every endpoint.
-- Output encoding supplied by React/Compose; no HTML injection.
+- Output encoding supplied by React/Java Views (XML-escaped text); no HTML injection.
 - Uploaded images validated by magic bytes and re-encoded server-side. EXIF stripped.
 - SQL via JPA and parameterized queries only.
 - Dependency and container scanning are not scripted; repeatable tooling is routed to S11.
@@ -486,7 +488,7 @@ disabled and logged to console. OTP codes appear in API logs only in the
 |---|---|---|
 | D1 | Spring Boot + PostgreSQL | Chosen by owner; transactional inventory |
 | D2 | React + Vite PWA | One web app for Android/iOS |
-| D3 | Kotlin Compose admin app | Native security, camera/QR, and Keystore-backed device identity |
+| D3 | Java Views admin app | Native security, camera/QR, and Keystore-backed device identity |
 | D4 | Cloudflare Tunnel | No inbound ports; TLS/WAF/mTLS at edge |
 | D5 | Manual build/deploy/backup | Owner operates Proxmox; low scale |
 | D6 | One order per pickup window | Simple capacity and pickup logistics |
