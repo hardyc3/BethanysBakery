@@ -325,7 +325,7 @@ Snapshot of a customization group at offering creation, editable independently o
 | customer_id | uuid | FK |
 | menu_date_id | uuid | FK |
 | pickup_window_id | uuid | FK |
-| idempotency_key | varchar | nullable, unique when present; prevents duplicate order creation on retries |
+| idempotency_key | varchar | nullable, unique per customer when present; prevents duplicate order creation on retries by the same customer |
 | client_submitted_at | timestamptz | nullable; optional web-generated submission time, stored verbatim (S8 diagnostic only) |
 | request_fingerprint | varchar(64) | nullable; lowercase SHA-256 hex of canonical request (S8 diagnostic only) |
 | status | varchar | PENDING, ACCEPTED, READY, COMPLETED, REJECTED, CANCELLED, EXPIRED |

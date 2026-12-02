@@ -4,6 +4,7 @@ import com.bethanysbakery.api.api.menu.MenuApi;
 import com.bethanysbakery.api.auth.AuthException;
 import com.bethanysbakery.api.auth.audit.AuditService;
 import com.bethanysbakery.api.catalog.MediaReferenceService;
+import com.bethanysbakery.api.common.Strings;
 import com.bethanysbakery.api.common.Uuids;
 import com.bethanysbakery.api.common.error.Problem.FieldError;
 import com.bethanysbakery.api.common.error.RequestValidationException;
@@ -346,14 +347,9 @@ public class OfferingService {
         return requested != null ? requested : fallback;
     }
 
-    private static String trimToNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return value.trim();
-    }
-
     /** Null-tolerant audit detail: omit the optional reason instead of passing null to Map.of. */
     private static Map<String, Object> cancellationDetail(String status, String reason) {
-        String trimmed = trimToNull(reason);
+        String trimmed = Strings.trimToNull(reason);
         return trimmed == null ? Map.of("status", status) : Map.of("status", status, "reason", trimmed);
     }
 

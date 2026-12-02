@@ -3,6 +3,7 @@ package com.bethanysbakery.api.menu;
 import com.bethanysbakery.api.api.menu.MenuApi;
 import com.bethanysbakery.api.auth.AuthException;
 import com.bethanysbakery.api.auth.audit.AuditService;
+import com.bethanysbakery.api.common.Strings;
 import com.bethanysbakery.api.common.Uuids;
 import com.bethanysbakery.api.common.error.RequestValidationException;
 import com.bethanysbakery.api.domain.audit.ActorType;
@@ -70,7 +71,7 @@ public class MenuService {
     @Transactional
     public MenuApi.Menu create(MenuApi.MenuWrite request, UUID adminId) {
         Instant now = Instant.now();
-        Menu menu = new Menu(Uuids.v7(), request.title().trim(), trimToNull(request.notes()), adminId, now);
+        Menu menu = new Menu(Uuids.v7(), request.title().trim(), Strings.trimToNull(request.notes()), adminId, now);
         menus.save(menu);
         audit.record(ActorType.ADMIN, adminId, "MENU_CREATED", "MENU", menu.getId(), null, summaryMap(menu));
         return views.menu(menu, List.of());
@@ -81,7 +82,7 @@ public class MenuService {
         Menu menu = findMenu(menuId);
         requireNotCancelled(menu);
         Map<String, Object> before = summaryMap(menu);
-        menu.update(request.title().trim(), trimToNull(request.notes()), Instant.now());
+        menu.update(request.title().trim(), Strings.trimToNull(request.notes()), Instant.now());
         menus.save(menu);
         audit.record(ActorType.ADMIN, adminId, "MENU_UPDATED", "MENU", menuId, before, summaryMap(menu));
         return menuView(menu);
@@ -129,7 +130,7 @@ public class MenuService {
         }
         Instant now = Instant.now();
         Map<String, Object> before = summaryMap(menu);
-        menu.cancel(trimToNull(reason), now);
+        menu.cancel(Strings.trimToNull(reason), now);
         for (MenuDate date : dates.findAllByMenu_IdOrderByBakeDateAsc(menuId)) {
             if (date.isActive()) cancelDateAndChildren(date, reason, now);
         }
@@ -226,7 +227,7 @@ public class MenuService {
     }
 
     private void cancelDateAndChildren(MenuDate date, String reason, Instant now) {
-        date.cancel(trimToNull(reason), now);
+        date.cancel(Strings.trimToNull(reason), now);
         windows.findAllByMenuDate_IdOrderByStartAtAsc(date.getId()).forEach(window -> window.cancel(now));
         offerings.findAllByMenuDate_IdOrderByNameAsc(date.getId()).forEach(offering -> offering.cancel(now));
         dates.save(date);
@@ -269,14 +270,9 @@ public class MenuService {
         return Map.of("title", menu.getTitle(), "status", menu.getStatus().name());
     }
 
-    private static String trimToNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return value.trim();
-    }
-
     /** Null-tolerant audit detail: omit the optional reason instead of passing null to Map.of. */
     private static Map<String, Object> cancellationDetail(String status, String reason) {
-        String trimmed = trimToNull(reason);
+        String trimmed = Strings.trimToNull(reason);
         return trimmed == null ? Map.of("status", status) : Map.of("status", status, "reason", trimmed);
     }
 }
