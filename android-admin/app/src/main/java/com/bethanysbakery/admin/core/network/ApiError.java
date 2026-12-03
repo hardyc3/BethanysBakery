@@ -105,6 +105,7 @@ public final class ApiError {
         if (status == 403) return "FORBIDDEN";
         if (status == 404) return "NOT_FOUND";
         if (status == 409) return "INVALID_STATE";
+        if (status == 423) return "ACCOUNT_LOCKED";
         if (status == 429) return "RATE_LIMITED";
         if (status >= 500 && status <= 599) return "INTERNAL_ERROR";
         return "HTTP_ERROR";

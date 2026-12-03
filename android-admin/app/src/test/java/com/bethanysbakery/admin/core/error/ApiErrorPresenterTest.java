@@ -69,4 +69,34 @@ class ApiErrorPresenterTest {
             assertTrue(!message.contains("raw"));
         }
     }
+
+    @Test
+    void invalidCredentialsShowsGenericMessageWithoutRevealingAccount() {
+        String message = ApiErrorPresenter.message(
+                new ApiError("INVALID_CREDENTIALS", 401, "Unauthorized", "raw internal detail"));
+        assertEquals("Invalid email, password, or code. Try again.", message);
+        assertTrue(!message.contains("raw internal detail"));
+    }
+
+    @Test
+    void lockedAccountShowsRemainingTime() {
+        ApiError error = new ApiError("ACCOUNT_LOCKED", 423, "Account locked", null, null, null, 120L);
+        assertEquals("Account locked. Try again in 120 seconds.", ApiErrorPresenter.message(error));
+    }
+
+    @Test
+    void lockedAccountWithoutRetryAfterStillGeneric() {
+        String message = ApiErrorPresenter.message(
+                new ApiError("ACCOUNT_LOCKED", 423, "Account locked", "raw"));
+        assertEquals("Account locked. Try again later.", message);
+        assertTrue(!message.contains("raw"));
+    }
+
+    @Test
+    void revokedOrUnpairedDeviceTellsUserToRepair() {
+        assertTrue(ApiErrorPresenter.message(
+                new ApiError("DEVICE_REVOKED", 401, "Unauthorized")).contains("no longer paired"));
+        assertTrue(ApiErrorPresenter.message(
+                new ApiError("DEVICE_UNPAIRED", 401, "Unauthorized")).contains("no longer paired"));
+    }
 }

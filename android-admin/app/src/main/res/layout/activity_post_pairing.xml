@@ -46,4 +46,11 @@
         android:layout_height="56dp"
         android:layout_marginTop="32dp"
         android:text="Unpair this device" />
+
+    <Button
+        android:id="@+id/signInButton"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:layout_marginTop="12dp"
+        android:text="Sign in" />
 </LinearLayout>

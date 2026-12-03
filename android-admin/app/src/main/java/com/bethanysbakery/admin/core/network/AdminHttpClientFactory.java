@@ -39,6 +39,14 @@ public final class AdminHttpClientFactory {
     public OkHttpClient create(HttpUrl apiUrl, List<String> pins, boolean pinningEnabled,
                                String deviceApiKey, KeyManager[] keyManagers,
                                X509TrustManager trustManager, String appVersion) {
+        return create(apiUrl, pins, pinningEnabled, deviceApiKey, keyManagers, trustManager,
+                appVersion, null, null);
+    }
+
+    public OkHttpClient create(HttpUrl apiUrl, List<String> pins, boolean pinningEnabled,
+                               String deviceApiKey, KeyManager[] keyManagers,
+                               X509TrustManager trustManager, String appVersion,
+                               BearerInterceptor bearer, RefreshAuthenticator authenticator) {
         if (pinningEnabled && pins.size() < 2) {
             throw new IllegalArgumentException(
                     "Certificate pinning needs a primary and a backup SPKI SHA-256 pin");
@@ -73,6 +81,8 @@ public final class AdminHttpClientFactory {
             for (String pin : pins) pinner.add(apiUrl.host(), pin);
             builder.certificatePinner(pinner.build());
         }
+        if (bearer != null) builder.addInterceptor(bearer);
+        if (authenticator != null) builder.authenticator(authenticator);
         return builder.build();
     }
 

@@ -12,6 +12,7 @@ import com.bethanysbakery.admin.core.network.DeviceApiKeyProvider;
 import com.bethanysbakery.admin.core.security.DeviceKeyManager;
 import com.bethanysbakery.admin.core.security.EncryptedFileStore;
 import com.bethanysbakery.admin.core.storage.AdminTokens;
+import com.bethanysbakery.admin.core.storage.EncryptedTokenStore;
 import com.bethanysbakery.admin.core.storage.PairedDevice;
 import com.bethanysbakery.admin.core.storage.PairedDeviceStore;
 import com.bethanysbakery.admin.core.storage.TokenStore;
@@ -32,7 +33,7 @@ public class UnpairUseCaseInstrumentedTest {
         EncryptedFileStore secrets = new EncryptedFileStore(context, TEST_NAMESPACE);
         DeviceKeyManager keys = new DeviceKeyManager(secrets);
         PairedDeviceStore store = new PairedDeviceStore(context, secrets);
-        TokenStore tokens = new TokenStore(secrets);
+        TokenStore tokens = new EncryptedTokenStore(secrets);
         DeviceApiKeyProvider apiKey = new DeviceApiKeyProvider();
         UnpairUseCase unpair = new UnpairUseCase(store, keys, apiKey);
 

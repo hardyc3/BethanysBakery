@@ -4,6 +4,7 @@ import android.content.Context;
 
 import com.bethanysbakery.admin.core.security.DeviceKeyManager;
 import com.bethanysbakery.admin.core.security.EncryptedFileStore;
+import com.bethanysbakery.admin.core.storage.EncryptedTokenStore;
 
 import javax.inject.Singleton;
 
@@ -39,6 +40,6 @@ public abstract class StorageModule {
     @Provides
     @Singleton
     static TokenStore provideTokenStore(EncryptedFileStore secrets) {
-        return new TokenStore(secrets);
+        return new EncryptedTokenStore(secrets);
     }
 }
