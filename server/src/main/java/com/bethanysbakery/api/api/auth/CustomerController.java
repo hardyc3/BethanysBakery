@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping("/api/v1/me")
@@ -29,11 +30,13 @@ public class CustomerController {
     }
 
     @GetMapping
+    @Operation(operationId = "getCustomerProfile")
     public AuthApi.Customer get(@AuthenticationPrincipal CustomerPrincipal principal) {
         return service.toApi(service.get(principal.customerId()));
     }
 
     @PatchMapping
+    @Operation(operationId = "updateCustomerProfile")
     public AuthApi.Customer update(@AuthenticationPrincipal CustomerPrincipal principal,
             @Valid @RequestBody AuthApi.CustomerProfileUpdate request) {
         return service.toApi(service.updateName(principal.customerId(), request.name()));
@@ -41,6 +44,7 @@ public class CustomerController {
 
     @PostMapping("/contact-verification/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(operationId = "requestContactVerification")
     public AuthApi.OtpRequestResult requestContactVerification(@AuthenticationPrincipal CustomerPrincipal principal,
             @Valid @RequestBody AuthApi.ContactVerificationRequest request, HttpServletRequest httpRequest) {
         OtpService.OtpRequest result = service.requestContactVerification(
@@ -53,6 +57,7 @@ public class CustomerController {
     }
 
     @PostMapping("/contact-verification/confirm")
+    @Operation(operationId = "confirmContactVerification")
     public AuthApi.Customer confirmContactVerification(@AuthenticationPrincipal CustomerPrincipal principal,
             @Valid @RequestBody AuthApi.OtpVerifyRequest request, HttpServletRequest httpRequest) {
         return service.toApi(service.confirmContactVerification(

@@ -32,17 +32,20 @@ public class MenuDateController {
 
     @PostMapping("/admin/v1/menus/{menuId}/dates")
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "addMenuDate")
     public MenuApi.MenuDate addDate(@PathVariable UUID menuId, @Valid @RequestBody MenuApi.MenuDateWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.addDate(menuId, request, principal.adminId());
     }
 
     @GetMapping("/admin/v1/menu-dates/{menuDateId}")
+    @Operation(operationId = "getMenuDate")
     public MenuApi.MenuDate get(@PathVariable UUID menuDateId) {
         return service.getDate(menuDateId);
     }
 
     @PutMapping("/admin/v1/menu-dates/{menuDateId}")
+    @Operation(operationId = "updateMenuDate")
     public MenuApi.MenuDate update(@PathVariable UUID menuDateId, @Valid @RequestBody MenuApi.MenuDateWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.updateDate(menuDateId, request, principal.adminId());
@@ -50,11 +53,13 @@ public class MenuDateController {
 
     @DeleteMapping("/admin/v1/menu-dates/{menuDateId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deleteDraftMenuDate")
     public void deleteDraft(@PathVariable UUID menuDateId, @AuthenticationPrincipal AdminPrincipal principal) {
         service.deleteDraftDate(menuDateId, principal.adminId());
     }
 
     @PostMapping("/admin/v1/menu-dates/{menuDateId}/cancel")
+    @Operation(operationId = "cancelMenuDate")
     public MenuApi.MenuDate cancel(@PathVariable UUID menuDateId,
             @Valid @RequestBody(required = false) MenuApi.CancelRequest request,
             @AuthenticationPrincipal AdminPrincipal principal) {

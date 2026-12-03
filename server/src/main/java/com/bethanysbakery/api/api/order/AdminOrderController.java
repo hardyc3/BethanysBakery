@@ -35,6 +35,7 @@ public class AdminOrderController {
     }
 
     @GetMapping
+    @Operation(operationId = "listAdminOrders")
     public OrderApi.OrderList list(@RequestParam(required = false) LocalDate date,
             @RequestParam(required = false) OrderStatus status,
             @RequestParam(required = false) PaymentStatus paymentStatus,
@@ -44,16 +45,19 @@ public class AdminOrderController {
     }
 
     @GetMapping("/{orderId}")
+    @Operation(operationId = "getAdminOrder")
     public OrderApi.Order get(@PathVariable UUID orderId) {
         return service.getForAdmin(orderId);
     }
 
     @PostMapping("/{orderId}/accept")
+    @Operation(operationId = "acceptOrder")
     public OrderApi.Order accept(@PathVariable UUID orderId, @AuthenticationPrincipal AdminPrincipal principal) {
         return service.accept(orderId, principal.adminId());
     }
 
     @PostMapping("/{orderId}/reject")
+    @Operation(operationId = "rejectOrder")
     public OrderApi.Order reject(@PathVariable UUID orderId,
             @Valid @RequestBody OrderApi.ReasonRequest request,
             @AuthenticationPrincipal AdminPrincipal principal) {
@@ -61,16 +65,19 @@ public class AdminOrderController {
     }
 
     @PostMapping("/{orderId}/ready")
+    @Operation(operationId = "markOrderReady")
     public OrderApi.Order ready(@PathVariable UUID orderId, @AuthenticationPrincipal AdminPrincipal principal) {
         return service.ready(orderId, principal.adminId());
     }
 
     @PostMapping("/{orderId}/completed")
+    @Operation(operationId = "markOrderCompleted")
     public OrderApi.Order completed(@PathVariable UUID orderId, @AuthenticationPrincipal AdminPrincipal principal) {
         return service.complete(orderId, principal.adminId());
     }
 
     @PostMapping("/{orderId}/cancel")
+    @Operation(operationId = "cancelAdminOrder")
     public OrderApi.Order cancel(@PathVariable UUID orderId,
             @Valid @RequestBody OrderApi.ReasonRequest request,
             @AuthenticationPrincipal AdminPrincipal principal) {

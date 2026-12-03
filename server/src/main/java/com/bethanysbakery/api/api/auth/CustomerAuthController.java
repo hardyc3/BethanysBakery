@@ -8,6 +8,7 @@ import com.bethanysbakery.api.common.web.ClientIps;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,18 +30,21 @@ public class CustomerAuthController {
 
     @PostMapping("/otp/request")
     @ResponseStatus(HttpStatus.ACCEPTED)
+    @Operation(operationId = "requestCustomerOtp")
     public AuthApi.OtpRequestResult requestOtp(@Valid @RequestBody AuthApi.OtpRequest request,
             HttpServletRequest httpRequest) {
         return service.requestOtp(request, ClientIps.from(httpRequest));
     }
 
     @PostMapping("/otp/verify")
+    @Operation(operationId = "verifyCustomerOtp")
     public AuthApi.CustomerSession verifyOtp(@Valid @RequestBody AuthApi.OtpVerifyRequest request,
             HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         return service.verifyOtp(request, ClientIps.from(httpRequest), httpRequest, httpResponse);
     }
 
     @PostMapping("/refresh")
+    @Operation(operationId = "refreshCustomerSession")
     public AuthApi.CustomerSession refresh(HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
         String refreshToken = cookies.read(httpRequest, CookieService.REFRESH_COOKIE);
         if (refreshToken == null || refreshToken.isBlank()) {
@@ -51,6 +55,7 @@ public class CustomerAuthController {
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "logoutCustomer")
     public void logout(@AuthenticationPrincipal CustomerPrincipal principal, HttpServletResponse httpResponse) {
         service.logout(principal, httpResponse);
     }

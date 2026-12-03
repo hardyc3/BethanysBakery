@@ -3,6 +3,7 @@ package com.bethanysbakery.api.order;
 import com.bethanysbakery.api.api.order.OrderApi;
 import com.bethanysbakery.api.auth.AuthException;
 import com.bethanysbakery.api.auth.audit.AuditService;
+import com.bethanysbakery.api.common.Strings;
 import com.bethanysbakery.api.common.Uuids;
 import com.bethanysbakery.api.common.error.RequestValidationException;
 import com.bethanysbakery.api.domain.audit.ActorType;
@@ -132,7 +133,7 @@ public class OrderService {
             // customers.findById below reports a missing customer with the proper 401.
         }
 
-        String idempotencyKey = trimToNull(request.idempotencyKey());
+        String idempotencyKey = Strings.trimToNull(request.idempotencyKey());
         if (idempotencyKey != null) {
             var existing = orders.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
             if (existing.isPresent()) {
@@ -169,7 +170,7 @@ public class OrderService {
             String orderNumber = nextOrderNumber(date.getBakeDate());
             UUID orderId = Uuids.v7();
             Instant expiresAt = time.orderCutoffAt(window.getStartAt());
-            String notes = trimToNull(request.notes());
+            String notes = Strings.trimToNull(request.notes());
             insertOrder(orderId, orderNumber, customer, date, window, idempotencyKey, clientSubmittedAt,
                 fingerprint, notes, expiresAt, totalOf(lines), now);
             for (NormalizedLine line : lines) {
@@ -225,7 +226,7 @@ public class OrderService {
                 throw AuthException.badRequest("INVALID_CUSTOMIZATION", "Invalid customization: duplicate option id");
             }
             sortedOptionIds.sort(Comparator.comparing(UUID::toString));
-            String notes = trimToNull(item.notes());
+            String notes = Strings.trimToNull(item.notes());
             LineKey key = new LineKey(offering.getId(), sortedOptionIds, notes);
             PendingLine previous = merged.get(key);
             if (previous == null) {
@@ -559,7 +560,7 @@ public class OrderService {
         if (!now.isBefore(bakeDayStart)) {
             throw conflict("CANCELLATION_CLOSED", "Cancellation closes at bake day start");
         }
-        String trimmed = trimToNull(reason);
+        String trimmed = Strings.trimToNull(reason);
         cancel(orderId, order.getStatus(), CancelledBy.CUSTOMER, trimmed, now);
         audit.record(ActorType.CUSTOMER, customerId, "ORDER_CANCELLED_BY_CUSTOMER", "ORDER", orderId,
             Map.of("status", order.getStatus().name()), cancellationDetail(trimmed));
@@ -626,7 +627,7 @@ public class OrderService {
     @Transactional
     public void cancelForMenuDate(UUID menuDateId) {
         MenuDate date = dates.findById(menuDateId).orElseThrow();
-        String reason = trimToNull(date.getCancellationReason());
+        String reason = Strings.trimToNull(date.getCancellationReason());
         String detail = reason != null ? reason : "Menu date cancelled";
         Instant now = clock.instant();
         List<Order> active = orders.findAllByMenuDate_IdAndStatusIn(menuDateId, ACTIVE);
@@ -798,7 +799,7 @@ public class OrderService {
     }
 
     private static String requireReason(String reason) {
-        String trimmed = trimToNull(reason);
+        String trimmed = Strings.trimToNull(reason);
         if (trimmed == null) {
             throw new RequestValidationException("reason", "must not be blank");
         }
@@ -812,11 +813,6 @@ public class OrderService {
             detail.put("reason", reason);
         }
         return detail;
-    }
-
-    private static String trimToNull(String value) {
-        if (value == null || value.isBlank()) return null;
-        return value.trim();
     }
 
     private static AuthException conflict(String code, String detail) {

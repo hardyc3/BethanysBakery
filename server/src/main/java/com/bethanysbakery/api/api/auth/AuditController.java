@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 public class AuditController {
@@ -16,6 +17,7 @@ public class AuditController {
     }
 
     @GetMapping("/admin/v1/audit-events")
+    @Operation(operationId = "listAuditEvents")
     public List<AuthApi.AuditEventView> list(
             @RequestParam(required = false) String entityType,
             @RequestParam(required = false) UUID entityId,

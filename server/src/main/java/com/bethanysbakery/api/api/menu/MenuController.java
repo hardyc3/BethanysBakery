@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping("/admin/v1/menus")
@@ -30,23 +31,27 @@ public class MenuController {
     }
 
     @GetMapping
+    @Operation(operationId = "listMenus")
     public List<MenuApi.MenuSummary> list(@RequestParam(required = false) MenuStatus status) {
         return service.list(status);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "createMenu")
     public MenuApi.Menu create(@Valid @RequestBody MenuApi.MenuWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.create(request, principal.adminId());
     }
 
     @GetMapping("/{menuId}")
+    @Operation(operationId = "getMenu")
     public MenuApi.Menu get(@PathVariable UUID menuId) {
         return service.get(menuId);
     }
 
     @PutMapping("/{menuId}")
+    @Operation(operationId = "updateMenu")
     public MenuApi.Menu update(@PathVariable UUID menuId, @Valid @RequestBody MenuApi.MenuWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.update(menuId, request, principal.adminId());
@@ -54,17 +59,20 @@ public class MenuController {
 
     @DeleteMapping("/{menuId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deleteDraftMenu")
     public void deleteDraft(@PathVariable UUID menuId, @AuthenticationPrincipal AdminPrincipal principal) {
         service.deleteDraft(menuId, principal.adminId());
     }
 
     @PostMapping("/{menuId}/publish")
+    @Operation(operationId = "publishMenu")
     public MenuApi.Menu publish(@PathVariable UUID menuId, @Valid @RequestBody MenuApi.PublishMenuRequest request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.publish(menuId, request, principal.adminId());
     }
 
     @PostMapping("/{menuId}/cancel")
+    @Operation(operationId = "cancelMenu")
     public MenuApi.Menu cancel(@PathVariable UUID menuId,
             @Valid @RequestBody(required = false) MenuApi.CancelRequest request,
             @AuthenticationPrincipal AdminPrincipal principal) {

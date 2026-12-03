@@ -12,6 +12,7 @@ import jakarta.validation.Valid;
 import java.time.Duration;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -35,6 +36,7 @@ public class AdminAuthController {
     }
 
     @PostMapping("/auth/login")
+    @Operation(operationId = "loginAdmin")
     public AuthApi.AdminSession login(@Valid @RequestBody AuthApi.AdminLoginRequest request,
             @RequestAttribute(RequestAuthenticationFilter.DEVICE_ATTRIBUTE) AdminDevice device,
             HttpServletRequest httpRequest) {
@@ -47,6 +49,7 @@ public class AdminAuthController {
     }
 
     @PostMapping("/auth/refresh")
+    @Operation(operationId = "refreshAdminSession")
     public AuthApi.AdminSession refresh(@Valid @RequestBody AuthApi.RefreshRequest request,
             @RequestAttribute(RequestAuthenticationFilter.DEVICE_ATTRIBUTE) AdminDevice device,
             HttpServletRequest httpRequest) {
@@ -59,11 +62,13 @@ public class AdminAuthController {
 
     @PostMapping("/auth/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "logoutAdmin")
     public void logout(@AuthenticationPrincipal AdminPrincipal principal) {
         service.logout(principal);
     }
 
     @GetMapping("/me")
+    @Operation(operationId = "getAdminProfile")
     public AuthApi.AdminProfile me(@AuthenticationPrincipal AdminPrincipal principal) {
         return service.profile(principal);
     }
