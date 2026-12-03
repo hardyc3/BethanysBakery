@@ -25,6 +25,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.web.multipart.MultipartFile;
 
 @RestController
@@ -48,6 +49,7 @@ public class MediaController {
 
     @PostMapping(value = "/admin/v1/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "uploadMedia")
     public CatalogApi.MediaView upload(@RequestPart("file") MultipartFile file,
             @AuthenticationPrincipal AdminPrincipal principal) {
         requireRate("media-upload:" + principal.adminId(), UPLOAD_LIMIT, UPLOAD_WINDOW);
@@ -56,11 +58,13 @@ public class MediaController {
 
     @DeleteMapping("/admin/v1/media/{mediaId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deleteMedia")
     public void delete(@PathVariable UUID mediaId, @AuthenticationPrincipal AdminPrincipal principal) {
         service.delete(mediaId, principal.adminId());
     }
 
     @GetMapping(value = "/api/v1/media/{mediaId}", produces = "image/webp")
+    @Operation(operationId = "getMedia")
     public ResponseEntity<byte[]> get(@PathVariable UUID mediaId,
             @RequestParam(required = false) Integer size,
             @RequestHeader(value = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch,

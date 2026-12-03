@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping("/api/v1")
@@ -39,6 +40,7 @@ public class CustomerOrderController {
     }
 
     @PostMapping("/orders")
+    @Operation(operationId = "createOrder")
     public ResponseEntity<OrderApi.Order> create(@Valid @RequestBody OrderApi.CreateOrderRequest request,
             @AuthenticationPrincipal CustomerPrincipal principal, HttpServletRequest httpRequest) {
         requireRate("order-create:" + principal.customerId(), ORDER_CREATION_LIMIT, ORDER_CREATION_WINDOW);
@@ -48,6 +50,7 @@ public class CustomerOrderController {
     }
 
     @GetMapping("/me/orders")
+    @Operation(operationId = "listCustomerOrders")
     public OrderApi.OrderList list(@AuthenticationPrincipal CustomerPrincipal principal,
             @RequestParam(required = false) OrderApi.OrderFilter filter,
             @RequestParam(defaultValue = "0") int page,
@@ -56,12 +59,14 @@ public class CustomerOrderController {
     }
 
     @GetMapping("/orders/{orderId}")
+    @Operation(operationId = "getCustomerOrder")
     public OrderApi.Order get(@PathVariable UUID orderId,
             @AuthenticationPrincipal CustomerPrincipal principal) {
         return service.getForCustomer(orderId, principal.customerId());
     }
 
     @PostMapping("/orders/{orderId}/cancel")
+    @Operation(operationId = "cancelCustomerOrder")
     public OrderApi.Order cancel(@PathVariable UUID orderId,
             @AuthenticationPrincipal CustomerPrincipal principal,
             @Valid @RequestBody(required = false) OrderApi.CancelRequest request) {

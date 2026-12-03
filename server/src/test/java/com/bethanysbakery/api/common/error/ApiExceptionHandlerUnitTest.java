@@ -7,6 +7,7 @@ import static org.mockito.Mockito.when;
 import com.bethanysbakery.api.auth.AuthException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
+import jakarta.validation.Path;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
@@ -68,7 +69,9 @@ class ApiExceptionHandlerUnitTest {
     void constraintViolationReturnsProblem() {
         ApiExceptionHandler handler = new ApiExceptionHandler(NO_PROFILE_ENV);
         ConstraintViolation<Object> v = mock(ConstraintViolation.class);
-        when(v.getPropertyPath().toString()).thenReturn("name");
+        jakarta.validation.Path path = mock(jakarta.validation.Path.class);
+        when(v.getPropertyPath()).thenReturn(path);
+        when(path.toString()).thenReturn("name");
         when(v.getMessage()).thenReturn("size must be between 1 and 50");
         jakarta.validation.ConstraintViolationException ex =
             new jakarta.validation.ConstraintViolationException("boom", Set.of(v));
@@ -164,7 +167,7 @@ class ApiExceptionHandlerUnitTest {
     void typeMismatchReturnsFieldError() {
         ApiExceptionHandler handler = new ApiExceptionHandler(NO_PROFILE_ENV);
         MethodArgumentTypeMismatchException ex = new MethodArgumentTypeMismatchException(
-            java.util.UUID.class, "id", "not-a-uuid", java.util.UUID.class, null);
+            "not-a-uuid", java.util.UUID.class, "id", null, null);
 
         ResponseEntity<Problem> response = handler.handleTypeMismatch(ex, request("/api/v1/orders/1"));
 

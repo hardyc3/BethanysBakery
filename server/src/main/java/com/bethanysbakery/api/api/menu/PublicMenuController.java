@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 /** Public read-only menu endpoints. Availability must never be cached by shared caches. */
 @RestController
@@ -26,6 +27,7 @@ public class PublicMenuController {
     }
 
     @GetMapping("/menu-dates")
+    @Operation(operationId = "listPublicMenuDates")
     public ResponseEntity<List<MenuApi.PublicMenuDateSummary>> list(
             @RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to) {
@@ -33,11 +35,13 @@ public class PublicMenuController {
     }
 
     @GetMapping("/menu-dates/{menuDateId}")
+    @Operation(operationId = "getPublicMenuDate")
     public ResponseEntity<MenuApi.PublicMenuDate> get(@PathVariable UUID menuDateId) {
         return noStore(service.get(menuDateId));
     }
 
     @GetMapping("/offerings/{offeringId}")
+    @Operation(operationId = "getPublicOffering")
     public ResponseEntity<MenuApi.PublicOffering> getOffering(@PathVariable UUID offeringId) {
         return noStore(service.getOffering(offeringId));
     }

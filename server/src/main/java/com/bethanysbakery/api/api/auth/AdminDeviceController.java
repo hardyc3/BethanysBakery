@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping("/admin/v1/devices")
@@ -32,12 +33,14 @@ public class AdminDeviceController {
 
     @PostMapping("/pair")
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "pairAdminDevice")
     public AuthApi.PairDeviceResponse pair(@Valid @RequestBody AuthApi.PairDeviceRequest request,
             HttpServletRequest httpRequest) {
         return pairingService.pair(request, ClientIps.from(httpRequest));
     }
 
     @GetMapping
+    @Operation(operationId = "listAdminDevices")
     public List<AuthApi.AdminDevice> list() {
         return deviceService.list().stream().map(device -> new AuthApi.AdminDevice(
             device.getId(),
@@ -53,6 +56,7 @@ public class AdminDeviceController {
 
     @DeleteMapping("/{deviceId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "revokeAdminDevice")
     public void revoke(@PathVariable UUID deviceId, @AuthenticationPrincipal AdminPrincipal principal) {
         deviceService.revoke(deviceId, principal.adminId());
     }

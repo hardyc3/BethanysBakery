@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping("/admin/v1/item-templates")
@@ -29,6 +30,7 @@ public class ItemTemplateController {
     }
 
     @GetMapping
+    @Operation(operationId = "listItemTemplates")
     public List<CatalogApi.ItemTemplate> list(
             @RequestParam(required = false) Boolean active) {
         return service.list(active);
@@ -36,17 +38,20 @@ public class ItemTemplateController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "createItemTemplate")
     public CatalogApi.ItemTemplate create(@Valid @RequestBody CatalogApi.ItemTemplateWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
         return service.create(request, principal.adminId());
     }
 
     @GetMapping("/{templateId}")
+    @Operation(operationId = "getItemTemplate")
     public CatalogApi.ItemTemplate get(@PathVariable UUID templateId) {
         return service.get(templateId);
     }
 
     @PutMapping("/{templateId}")
+    @Operation(operationId = "replaceItemTemplate")
     public CatalogApi.ItemTemplate replace(@PathVariable UUID templateId,
             @Valid @RequestBody CatalogApi.ItemTemplateWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
@@ -55,6 +60,7 @@ public class ItemTemplateController {
 
     @DeleteMapping("/{templateId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deactivateItemTemplate")
     public void deactivate(@PathVariable UUID templateId, @AuthenticationPrincipal AdminPrincipal principal) {
         service.deactivate(templateId, principal.adminId());
     }

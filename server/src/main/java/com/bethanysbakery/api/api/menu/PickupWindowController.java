@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import io.swagger.v3.oas.annotations.Operation;
 
 @RestController
 @RequestMapping
@@ -28,12 +29,14 @@ public class PickupWindowController {
     }
 
     @GetMapping("/admin/v1/menu-dates/{menuDateId}/pickup-windows")
+    @Operation(operationId = "listPickupWindows")
     public List<MenuApi.PickupWindow> list(@PathVariable UUID menuDateId) {
         return service.list(menuDateId);
     }
 
     @PostMapping("/admin/v1/menu-dates/{menuDateId}/pickup-windows")
     @ResponseStatus(HttpStatus.CREATED)
+    @Operation(operationId = "createPickupWindow")
     public MenuApi.PickupWindow create(@PathVariable UUID menuDateId,
             @Valid @RequestBody MenuApi.PickupWindowWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
@@ -41,6 +44,7 @@ public class PickupWindowController {
     }
 
     @PutMapping("/admin/v1/pickup-windows/{windowId}")
+    @Operation(operationId = "updatePickupWindow")
     public MenuApi.PickupWindow update(@PathVariable UUID windowId,
             @Valid @RequestBody MenuApi.PickupWindowWrite request,
             @AuthenticationPrincipal AdminPrincipal principal) {
@@ -49,6 +53,7 @@ public class PickupWindowController {
 
     @DeleteMapping("/admin/v1/pickup-windows/{windowId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(operationId = "deletePickupWindow")
     public void delete(@PathVariable UUID windowId, @AuthenticationPrincipal AdminPrincipal principal) {
         service.delete(windowId, principal.adminId());
     }
