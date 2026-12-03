@@ -41,5 +41,17 @@
         <activity
             android:name=".feature.login.PostPairingActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".feature.login.LoginActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".feature.home.HomeActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".feature.devices.DevicesActivity"
+            android:exported="false" />
     </application>
 </manifest>

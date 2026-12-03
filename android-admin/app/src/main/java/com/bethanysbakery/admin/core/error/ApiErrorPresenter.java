@@ -27,6 +27,16 @@ public final class ApiErrorPresenter {
                 return "No network connection. Check connectivity and retry.";
             case "EMPTY_RESPONSE":
                 return "The server returned an empty response. Retry.";
+            case "INVALID_CREDENTIALS":
+                return "Invalid email, password, or code. Try again.";
+            case "ACCOUNT_LOCKED":
+                Long locked = error.getRetryAfterSeconds();
+                return locked != null
+                        ? "Account locked. Try again in " + locked + " seconds."
+                        : "Account locked. Try again later.";
+            case "DEVICE_REVOKED":
+            case "DEVICE_UNPAIRED":
+                return "This device is no longer paired. Re-pair required.";
             default:
                 // Raw server detail / throwable messages may contain internal host or stack information.
                 return "Pairing failed. Retry or enter the code manually.";
