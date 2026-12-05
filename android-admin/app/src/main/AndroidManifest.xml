@@ -53,5 +53,15 @@
         <activity
             android:name=".feature.devices.DevicesActivity"
             android:exported="false" />
+
+        <activity
+            android:name=".feature.menus.BakeryShellActivity"
+            android:exported="false" />
+        <activity
+            android:name=".feature.menus.MenuEditorActivity"
+            android:exported="false" />
+        <activity
+            android:name=".feature.menus.RecipientPreviewActivity"
+            android:exported="false" />
     </application>
 </manifest>

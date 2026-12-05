@@ -1,0 +1,552 @@
+package com.bethanysbakery.admin.feature.menus;
+
+import androidx.annotation.NonNull;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.ViewModel;
+
+import com.bethanysbakery.admin.core.network.ApiCallResult;
+import com.bethanysbakery.admin.core.network.ApiError;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.Executor;
+
+import javax.inject.Inject;
+
+import dagger.hilt.android.lifecycle.HiltViewModel;
+
+/**
+ * View model for the weekly menu editor.
+ *
+ * Holds the in-progress menu (dates, pickup windows, offerings) and coordinates publish/cancel
+ * flows. The server is the source of truth: draft edits are sent explicitly via updateMenu/update
+ * menu-date endpoints, and publish/cancel are server-validated. No optimistic mutations of status
+ * or counts.
+ */
+@HiltViewModel
+public final class MenuEditorViewModel extends ViewModel {
+
+    public interface UiPoster {
+        void post(Runnable work);
+
+        static UiPoster main() {
+            return r -> new android.os.Handler(android.os.Looper.getMainLooper()).post(r);
+        }
+
+        static UiPoster direct() {
+            return Runnable::run;
+        }
+    }
+
+    public static final class EditorUiState {
+        public final Menu menu;
+        public final MenuDate selectedDate;
+        public final boolean loading;
+        public final ApiError error;
+        public final boolean saving;
+        public final ApiError saveError;
+        public final String saveMessage;
+        public final boolean notificationEnabled;
+        public final String notifyAt;
+        public final boolean publishing;
+        public final ApiError publishError;
+        public final NotificationRecipientPreview recipientPreview;
+        public final boolean previewLoading;
+        public final ApiError previewError;
+        public final boolean cancelling;
+        public final ApiError cancelError;
+
+        public EditorUiState(Menu menu, MenuDate selectedDate, boolean loading, ApiError error,
+                             boolean saving, ApiError saveError, String saveMessage,
+                             boolean notificationEnabled, String notifyAt, boolean publishing,
+                             ApiError publishError, NotificationRecipientPreview recipientPreview,
+                             boolean previewLoading, ApiError previewError, boolean cancelling,
+                             ApiError cancelError) {
+            this.menu = menu;
+            this.selectedDate = selectedDate;
+            this.loading = loading;
+            this.error = error;
+            this.saving = saving;
+            this.saveError = saveError;
+            this.saveMessage = saveMessage;
+            this.notificationEnabled = notificationEnabled;
+            this.notifyAt = notifyAt;
+            this.publishing = publishing;
+            this.publishError = publishError;
+            this.recipientPreview = recipientPreview;
+            this.previewLoading = previewLoading;
+            this.previewError = previewError;
+            this.cancelling = cancelling;
+            this.cancelError = cancelError;
+        }
+
+        public List<Offering> offeringsForSelectedDate() {
+            if (selectedDate == null) return Collections.emptyList();
+            return selectedDate.offerings;
+        }
+
+        public List<PickupWindow> windowsForSelectedDate() {
+            if (selectedDate == null) return Collections.emptyList();
+            return selectedDate.pickupWindows;
+        }
+
+        public boolean hasSelectedDate() {
+            return selectedDate != null;
+        }
+
+        public boolean isDraft() {
+            return menu != null && menu.isDraft();
+        }
+
+        public boolean isPublished() {
+            return menu != null && menu.isPublished();
+        }
+
+        public boolean isCancelled() {
+            return menu != null && menu.isCancelled();
+        }
+    }
+
+    private final MenuRepository repository;
+    private final Executor background;
+    private final UiPoster ui;
+
+    private Menu menu;
+    private String selectedMenuDateId;
+
+    private boolean notificationEnabled = true;
+    private String notifyAt;
+
+    private static final EditorUiState INITIAL_STATE = new EditorUiState(
+            null, null, false, null, false, null, null, true, null, false, null, null, false, null,
+            false, null);
+
+    private final MutableLiveData<EditorUiState> state = new MutableLiveData<>(INITIAL_STATE);
+    private EditorUiState lastState = INITIAL_STATE;
+
+    @Inject
+    public MenuEditorViewModel(MenuRepository repository) {
+        this(repository, java.util.concurrent.Executors.newSingleThreadExecutor(),
+                UiPoster.main());
+    }
+
+    public MenuEditorViewModel(MenuRepository repository, Executor background, UiPoster ui) {
+        this.repository = repository;
+        this.background = background;
+        this.ui = ui;
+    }
+
+    @NonNull
+    public LiveData<EditorUiState> getState() {
+        return state;
+    }
+
+    public boolean isNotificationEnabled() {
+        return notificationEnabled;
+    }
+
+    public String getNotifyAt() {
+        return notifyAt;
+    }
+
+    /* ---------- Load / create ---------- */
+
+    public void loadMenu(String menuId) {
+        setState(new EditorUiState(menu, selectedDate(menu), true, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Menu> result = repository.getMenu(menuId);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    Menu loaded = ((ApiCallResult.Success<Menu>) result).getValue();
+                    this.menu = loaded;
+                    if (selectedMenuDateId == null && !loaded.dates.isEmpty()) {
+                        selectedMenuDateId = loaded.dates.get(0).id;
+                    }
+                    setState(buildState(false, null, null));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    /** Start a brand-new draft menu with the given title. */
+    public void createNewMenu(String title) {
+        setState(new EditorUiState(menu, null, true, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Menu> result = repository.createMenu(new MenuWrite(title, null));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    this.menu = ((ApiCallResult.Success<Menu>) result).getValue();
+                    setState(buildState(false, null,
+                            "Draft menu created \u2014 add a baking day to begin."));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    public void setMenuTitle(String title) {
+        if (menu == null) return;
+        Menu updated = new Menu(menu.id, title, menu.notes, menu.status, menu.notificationEnabled,
+                menu.notifyAt, menu.notifySentAt, menu.publishedAt, menu.cancelledAt,
+                menu.cancellationReason, menu.dates, menu.version, menu.createdAt, menu.updatedAt);
+        this.menu = updated;
+        setState(buildState(false, null, null));
+    }
+
+    /* ---------- Day selection ---------- */
+
+    public void selectDate(String menuDateId) {
+        this.selectedMenuDateId = menuDateId;
+        setState(buildState(false, null, null));
+    }
+
+    public MenuDate selectedDate() {
+        if (menu == null) return null;
+        for (MenuDate date : menu.dates) {
+            if (date.id.equals(selectedMenuDateId)) return date;
+        }
+        return null;
+    }
+
+    /* ---------- Baking days ---------- */
+
+    public void addBakingDay(java.time.LocalDate bakeDate) {
+        if (menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), true, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<MenuDate> result =
+                    repository.addMenuDate(menu.id, new MenuDateWrite(
+                            MenuDateUtils.bakeDate(bakeDate)));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    MenuDate added = ((ApiCallResult.Success<MenuDate>) result).getValue();
+                    List<MenuDate> next = new ArrayList<>(menu.dates);
+                    next.add(added);
+                    Menu updated = new Menu(menu.id, menu.title, menu.notes, menu.status,
+                            menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
+                            menu.publishedAt, menu.cancelledAt, menu.cancellationReason, next,
+                            menu.version, menu.createdAt, menu.updatedAt);
+                    this.menu = updated;
+                    this.selectedMenuDateId = added.id;
+                    setState(buildState(false, null,
+                            "Baking day added \u2014 set pickup & cutoff, then add items."));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<MenuDate>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    /* ---------- Pickup windows ---------- */
+
+    public void addPickupWindow(PickupWindowWrite window) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<PickupWindow> result = repository.createPickupWindow(date.id, window);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    PickupWindow created = ((ApiCallResult.Success<PickupWindow>) result).getValue();
+                    List<PickupWindow> next = new ArrayList<>(date.pickupWindows);
+                    next.add(created != null ? created
+                            : new PickupWindow(null, date.id, window.label, window.startAt,
+                                    window.endAt, window.maxOrders, 0, null, null, "ACTIVE", null));
+                    applyWindows(next);
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                            ((ApiCallResult.Failure<PickupWindow>) result).getError(), null,
+                            notificationEnabled, notifyAt, false, null, null, false,
+                            null, false, null));
+                }
+            });
+        });
+    }
+
+    public void updatePickupWindow(String windowId, PickupWindowWrite window) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<PickupWindow> result =
+                    repository.updatePickupWindow(windowId, window);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    PickupWindow updated = ((ApiCallResult.Success<PickupWindow>) result).getValue();
+                    List<PickupWindow> next = new ArrayList<>(date.pickupWindows);
+                    for (int i = 0; i < next.size(); i++) {
+                        if (next.get(i).id != null && next.get(i).id.equals(windowId)) {
+                            next.set(i, updated != null ? updated : next.get(i));
+                            break;
+                        }
+                    }
+                    applyWindows(next);
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                            ((ApiCallResult.Failure<PickupWindow>) result).getError(), null,
+                            notificationEnabled, notifyAt, false, null, null, false,
+                            null, false, null));
+                }
+            });
+        });
+    }
+
+    public void removePickupWindow(String windowId) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null) return;
+        PickupWindow existing = null;
+        for (PickupWindow w : date.pickupWindows) {
+            if (w.id != null && w.id.equals(windowId)) {
+                existing = w;
+                break;
+            }
+        }
+        if (existing == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Void> result = repository.deletePickupWindow(windowId);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    List<PickupWindow> next = new ArrayList<>(date.pickupWindows);
+                    next.removeIf(w -> w.id != null && w.id.equals(windowId));
+                    applyWindows(next);
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                            ((ApiCallResult.Failure<Void>) result).getError(), null,
+                            notificationEnabled, notifyAt, false, null, null, false,
+                            null, false, null));
+                }
+            });
+        });
+    }
+
+    private void applyWindows(List<PickupWindow> windows) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null) return;
+        MenuDate nextDate = new MenuDate(date.id, date.menuId, date.bakeDate, date.status,
+                date.reminderSentAt, date.cancelledAt, date.cancellationReason, windows,
+                date.offerings, date.version);
+        List<MenuDate> nextDates = new ArrayList<>(menu.dates);
+        for (int i = 0; i < nextDates.size(); i++) {
+            if (nextDates.get(i).id.equals(date.id)) {
+                nextDates.set(i, nextDate);
+                break;
+            }
+        }
+        Menu nextMenu = new Menu(menu.id, menu.title, menu.notes, menu.status,
+                menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
+                menu.publishedAt, menu.cancelledAt, menu.cancellationReason, nextDates,
+                menu.version, menu.createdAt, menu.updatedAt);
+        this.menu = nextMenu;
+        setState(buildState(false, null, "Pickup settings updated."));
+    }
+
+    /* ---------- Draft save ---------- */
+
+    public void saveDraft() {
+        if (menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Menu> result = repository.updateMenu(menu.id,
+                    new MenuWrite(menu.title, menu.notes));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    this.menu = ((ApiCallResult.Success<Menu>) result).getValue();
+                    setState(new EditorUiState(this.menu, selectedDate(this.menu), false,
+                            null, false, null, "Draft saved.", notificationEnabled, notifyAt,
+                            false, null, null, false, null, false, null));
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), null,
+                            notificationEnabled, notifyAt, false, null, null,
+                            false, null, false, null));
+                }
+            });
+        });
+    }
+
+    /* ---------- Notification / publish ---------- */
+
+    public void setNotificationEnabled(boolean enabled) {
+        this.notificationEnabled = enabled;
+        setState(buildState(false, null, null));
+    }
+
+    public void setNotifyAt(String notifyAt) {
+        this.notifyAt = notifyAt;
+        setState(buildState(false, null, null));
+    }
+
+    public void previewRecipients() {
+        if (menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, true, null, false, null));
+        background.execute(() -> {
+            ApiCallResult<NotificationRecipientPreview> result =
+                    repository.previewNotificationRecipients(
+                            new NotificationRecipientPreviewRequest("MENU_PUBLISHED", "MENU",
+                                    menu.id));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                            null, null, notificationEnabled, notifyAt, false, null,
+                            ((ApiCallResult.Success<NotificationRecipientPreview>) result)
+                                    .getValue(), false, null, false, null));
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false,
+                            ((ApiCallResult.Failure<NotificationRecipientPreview>) result)
+                                    .getError(), false, null, null, notificationEnabled, notifyAt,
+                            false, null, null, false,
+                            ((ApiCallResult.Failure<NotificationRecipientPreview>) result)
+                                    .getError(), false, null));
+                }
+            });
+        });
+    }
+
+    public void publish() {
+        if (menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
+                notificationEnabled, notifyAt, true, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Menu> result = repository.publishMenu(menu.id,
+                    new PublishMenuRequest(notificationEnabled, notifyAt));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    this.menu = ((ApiCallResult.Success<Menu>) result).getValue();
+                    setState(new EditorUiState(this.menu, selectedDate(this.menu), false,
+                            null, false, null, "Menu published \u2014 customers notified.",
+                            this.menu.notificationEnabled == null || this.menu.notificationEnabled,
+                            this.menu.notifyAt, false, null, null, false, null, false,
+                            null));
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), false, null, null,
+                            notificationEnabled, notifyAt, false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), null,
+                            false, null, false, null));
+                }
+            });
+        });
+    }
+
+    /* ---------- Cancel ---------- */
+
+    public void cancelMenu(String reason) {
+        if (menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, true,
+                null));
+        background.execute(() -> {
+            ApiCallResult<Menu> result = repository.cancelMenu(menu.id,
+                    new CancelMenuRequest(reason));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    this.menu = ((ApiCallResult.Success<Menu>) result).getValue();
+                    setState(new EditorUiState(this.menu, selectedDate(this.menu), false,
+                            null, false, null, "Menu cancelled.", notificationEnabled, notifyAt,
+                            false, null, null, false, null, false, null));
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false,
+                            ((ApiCallResult.Failure<Menu>) result).getError(), false, null, null,
+                            notificationEnabled, notifyAt, false, null, null,
+                            false, null, true,
+                            ((ApiCallResult.Failure<Menu>) result).getError()));
+                }
+            });
+        });
+    }
+
+    public void cancelSelectedDate(String reason) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, true,
+                null));
+        background.execute(() -> {
+            ApiCallResult<MenuDate> result = repository.cancelMenuDate(date.id,
+                    new CancelMenuDateRequest(reason));
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    MenuDate cancelled = ((ApiCallResult.Success<MenuDate>) result).getValue();
+                    List<MenuDate> nextDates = new ArrayList<>(menu.dates);
+                    for (int i = 0; i < nextDates.size(); i++) {
+                        if (nextDates.get(i).id.equals(date.id)) {
+                            nextDates.set(i, cancelled);
+                            break;
+                        }
+                    }
+                    Menu nextMenu = new Menu(menu.id, menu.title, menu.notes, menu.status,
+                            menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
+                            menu.publishedAt, menu.cancelledAt, menu.cancellationReason, nextDates,
+                            menu.version, menu.createdAt, menu.updatedAt);
+                    this.menu = nextMenu;
+                    setState(new EditorUiState(this.menu, selectedDate(this.menu), false,
+                            null, false, null, "Baking day cancelled.", notificationEnabled,
+                            notifyAt, false, null, null, false, null, false, null));
+                } else {
+                    setState(new EditorUiState(menu, selectedDate(menu), false,
+                            ((ApiCallResult.Failure<MenuDate>) result).getError(), false, null,
+                            null, notificationEnabled, notifyAt, false, null, null,
+                            false, null, true,
+                            ((ApiCallResult.Failure<MenuDate>) result).getError()));
+                }
+            });
+        });
+    }
+
+    /* ---------- helpers ---------- */
+
+    /** Publish a state to LiveData (safe off the main thread) and keep a synchronous copy. */
+    private void setState(EditorUiState next) {
+        this.lastState = next;
+        try {
+            state.postValue(next);
+        } catch (Throwable ignored) {
+            // No main looper available (plain JVM unit tests); lastState is the synchronous copy.
+        }
+    }
+
+    /** Synchronous snapshot of the latest state, used by plain-JVM unit tests. */
+    public EditorUiState getLastState() {
+        return lastState;
+    }
+
+    private EditorUiState buildState(boolean loading, ApiError error, String saveMessage) {
+        return new EditorUiState(menu, selectedDate(menu), loading, error, false, null, saveMessage,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null);
+    }
+
+    private MenuDate selectedDate(Menu menu) {
+        if (menu == null) return null;
+        for (MenuDate date : menu.dates) {
+            if (date.id.equals(selectedMenuDateId)) return date;
+        }
+        return null;
+    }
+
+}
