@@ -38,7 +38,7 @@ class MenuDateUtilsTest {
     void deriveWindowsSlicesIntoSlots() {
         LocalDate date = LocalDate.of(2026, 11, 20);
         java.util.List<PickupWindowWrite> windows = MenuDateUtils.deriveWindows(
-                date, LocalTime.of(9, 0), LocalTime.of(12, 0), 30, 6, LocalTime.of(8, 0));
+                date, LocalTime.of(9, 0), LocalTime.of(12, 0), 30, 6);
         assertEquals(6, windows.size());
         assertEquals("9:00 AM - 9:30 AM", windows.get(0).label);
         assertEquals(6, windows.get(0).maxOrders);
@@ -49,9 +49,9 @@ class MenuDateUtilsTest {
     @Test
     void deriveWindowsRejectsInvalidRange() {
         LocalDate date = LocalDate.of(2026, 11, 20);
-        assertTrue(MenuDateUtils.deriveWindows(date, LocalTime.of(12, 0), LocalTime.of(9, 0), 30, 6,
-                LocalTime.of(8, 0)).isEmpty());
-        assertTrue(MenuDateUtils.deriveWindows(date, LocalTime.of(9, 0), LocalTime.of(12, 0), 0, 6,
-                LocalTime.of(8, 0)).isEmpty());
+        assertTrue(MenuDateUtils.deriveWindows(
+                date, LocalTime.of(12, 0), LocalTime.of(9, 0), 30, 6).isEmpty());
+        assertTrue(MenuDateUtils.deriveWindows(
+                date, LocalTime.of(9, 0), LocalTime.of(12, 0), 0, 6).isEmpty());
     }
 }

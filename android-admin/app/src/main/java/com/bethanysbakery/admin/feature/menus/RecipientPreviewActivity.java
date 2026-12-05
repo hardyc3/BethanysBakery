@@ -38,9 +38,9 @@ public class RecipientPreviewActivity extends ComponentActivity {
         count.setText(getString(R.string.recipients_total, preview.customerCount));
 
         TextView channels = findViewById(R.id.previewChannels);
+        RecipientChannelCounts counts = preview.channelCounts;
         channels.setText(getString(R.string.recipients_channels,
-                preview.channelCounts == null ? 0 : preview.channelCounts.email,
-                preview.channelCounts == null ? 0 : preview.channelCounts.sms));
+                counts == null ? 0 : counts.email, counts == null ? 0 : counts.sms));
 
         LinearLayout list = findViewById(R.id.recipientList);
         if (preview.items == null || preview.items.isEmpty()) {

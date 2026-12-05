@@ -108,7 +108,4 @@ public final class MenusViewModel extends ViewModel {
         });
     }
 
-    public void onCreateMenuClicked() {
-        // Navigated to by the activity; kept here for symmetry and future title input.
-    }
 }

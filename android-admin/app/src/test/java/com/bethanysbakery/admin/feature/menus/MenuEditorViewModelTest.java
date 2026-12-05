@@ -1,7 +1,9 @@
 package com.bethanysbakery.admin.feature.menus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import android.os.Looper;
@@ -13,6 +15,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.concurrent.Executor;
 
 import mockwebserver3.MockWebServer;
@@ -104,6 +108,50 @@ class MenuEditorViewModelTest {
     }
 
     @Test
+    void publishedMenuCannotAddBakingDay() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
+                        + "\"notificationEnabled\":true,\"dates\":[],\"version\":2}");
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestCount = server.getRequestCount();
+
+        viewModel.addBakingDay(LocalDate.of(2026, 11, 20));
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertTrue(state.isPublished());
+        assertEquals(requestCount, server.getRequestCount());
+    }
+
+    @Test
+    void loadMenuUsesServerNotificationSettings() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"DRAFT\","
+                        + "\"notificationEnabled\":false,\"notifyAt\":\"2026-11-20T08:00:00Z\","
+                        + "\"dates\":[],\"version\":2}");
+
+        viewModel.loadMenu(menuId);
+
+        assertFalse(viewModel.isNotificationEnabled());
+        assertEquals("2026-11-20T08:00:00Z", viewModel.getNotifyAt());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/menus/m1", request.getTarget());
+    }
+
+    @Test
+    void loadMenuDefaultsNotificationSettingsWhenOmitted() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"DRAFT\","
+                        + "\"dates\":[],\"version\":2}");
+
+        viewModel.loadMenu(menuId);
+
+        assertTrue(viewModel.isNotificationEnabled());
+        assertNull(viewModel.getNotifyAt());
+        server.takeRequest();
+    }
+
+    @Test
     void publishSetsMenuPublished() throws Exception {
         enqueue(200,
                 "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
@@ -123,6 +171,150 @@ class MenuEditorViewModelTest {
     }
 
     @Test
+    void publishedMenuCannotBeSavedAsDraft() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
+                        + "\"notificationEnabled\":true,\"dates\":[],\"version\":2}");
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestCount = server.getRequestCount();
+
+        viewModel.saveDraft();
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertTrue(state.isPublished());
+        assertFalse(state.saving);
+        assertEquals(null, state.error);
+        assertEquals(null, state.saveError);
+        assertEquals(requestCount, server.getRequestCount());
+    }
+
+    @Test
+    void publishedMenuRejectsPickupWindowMutations() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
+                        + "\"notificationEnabled\":true,\"dates\":[{\"id\":\"d1\","
+                        + "\"menuId\":\"m1\",\"bakeDate\":\"2026-11-20\",\"status\":\"PUBLISHED\","
+                        + "\"pickupWindows\":[{\"id\":\"w1\",\"menuDateId\":\"d1\","
+                        + "\"label\":\"9:00 AM - 10:00 AM\","
+                        + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":10,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":10,"
+                        + "\"status\":\"ACTIVE\"}],\"offerings\":[],\"version\":1}],\"version\":2}");
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestCount = server.getRequestCount();
+
+        viewModel.addPickupWindow(new PickupWindowWrite(
+                null, "2026-11-20T10:00:00-07:00", "2026-11-20T11:00:00-07:00", 10));
+        viewModel.updatePickupWindow("w1", new PickupWindowWrite(
+                null, "2026-11-20T10:00:00-07:00", "2026-11-20T11:00:00-07:00", 10));
+        viewModel.removePickupWindow("w1");
+        viewModel.savePickupWindows(Collections.singletonList(new PickupWindowWrite(
+                null, "2026-11-20T10:00:00-07:00", "2026-11-20T11:00:00-07:00", 10)));
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertTrue(state.isPublished());
+        assertFalse(state.saving);
+        assertEquals(null, state.error);
+        assertEquals(null, state.saveError);
+        assertEquals(requestCount, server.getRequestCount());
+    }
+
+    @Test
+    void publishedMenuCannotBePublishedAgain() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
+                        + "\"notificationEnabled\":true,\"dates\":[],\"version\":2}");
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestCount = server.getRequestCount();
+
+        viewModel.publish();
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertTrue(state.isPublished());
+        assertFalse(state.publishing);
+        assertEquals(requestCount, server.getRequestCount());
+    }
+
+    @Test
+    void savePickupWindowsUpdatesExistingAndDeletesExcess() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        enqueue(200,
+                "{\"id\":\"w1\",\"menuDateId\":\"d1\",\"label\":\"9:00 AM - 10:00 AM\","
+                        + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":10,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":10,"
+                        + "\"orderCutoffAt\":\"2026-11-20T04:00:00Z\",\"status\":\"ACTIVE\"}");
+        enqueue(204, "");
+
+        viewModel.savePickupWindows(Collections.singletonList(new PickupWindowWrite(
+                "9:00 AM - 10:00 AM", "2026-11-20T16:00:00Z",
+                "2026-11-20T17:00:00Z", 10)));
+
+        RecordedRequest update = server.takeRequest();
+        assertEquals("/pickup-windows/w1", update.getTarget());
+        assertEquals("PUT", update.getMethod());
+        JsonObject body = JsonParser.parseString(update.getBody().utf8()).getAsJsonObject();
+        assertFalse(body.has("orderCutoffAt"));
+
+        RecordedRequest delete = server.takeRequest();
+        assertEquals("/pickup-windows/w2", delete.getTarget());
+        assertEquals("DELETE", delete.getMethod());
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertEquals(1, state.selectedDate.pickupWindows.size());
+        assertEquals(10, state.selectedDate.pickupWindows.get(0).maxOrders);
+    }
+
+    @Test
+    void savePickupWindowsDoesNotDuplicateUnchangedWindows() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestCount = server.getRequestCount();
+
+        viewModel.savePickupWindows(Arrays.asList(
+                new PickupWindowWrite("9:00 AM - 9:30 AM", "2026-11-20T16:00:00Z",
+                        "2026-11-20T16:30:00Z", 6),
+                new PickupWindowWrite("9:30 AM - 10:00 AM", "2026-11-20T16:30:00Z",
+                        "2026-11-20T17:00:00Z", 6)));
+
+        assertEquals(requestCount, server.getRequestCount());
+        assertEquals(2, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
+    void savePickupWindowsCreatesAddedSlots() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        enqueue(201,
+                "{\"id\":\"w3\",\"menuDateId\":\"d1\",\"label\":\"10:00 AM - 10:30 AM\","
+                        + "\"startAt\":\"2026-11-20T17:00:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:30:00Z\",\"maxOrders\":6,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}");
+
+        viewModel.savePickupWindows(Arrays.asList(
+                new PickupWindowWrite("9:00 AM - 9:30 AM", "2026-11-20T16:00:00Z",
+                        "2026-11-20T16:30:00Z", 6),
+                new PickupWindowWrite("9:30 AM - 10:00 AM", "2026-11-20T16:30:00Z",
+                        "2026-11-20T17:00:00Z", 6),
+                new PickupWindowWrite("10:00 AM - 10:30 AM", "2026-11-20T17:00:00Z",
+                        "2026-11-20T17:30:00Z", 6)));
+
+        RecordedRequest create = server.takeRequest();
+        assertEquals("/menu-dates/d1/pickup-windows", create.getTarget());
+        assertEquals("POST", create.getMethod());
+        JsonObject body = JsonParser.parseString(create.getBody().utf8()).getAsJsonObject();
+        assertFalse(body.has("orderCutoffAt"));
+        assertEquals(3, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
     void cancelMenuSetsCancelledAndReason() throws Exception {
         enqueue(200,
                 "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"CANCELLED\","
@@ -138,6 +330,31 @@ class MenuEditorViewModelTest {
 
         RecordedRequest request = server.takeRequest();
         assertEquals("/menus/m1/cancel", request.getTarget());
+    }
+
+    @Test
+    void cancelSelectedDateAllowsOptionalReason() throws Exception {
+        enqueue(201,
+                "{\"id\":\"d1\",\"menuId\":\"m1\",\"bakeDate\":\"2026-11-20\",\"status\":\"DRAFT\","
+                        + "\"pickupWindows\":[],\"offerings\":[],\"version\":1}");
+        viewModel.addBakingDay(LocalDate.of(2026, 11, 20));
+        server.takeRequest();
+
+        enqueue(200,
+                "{\"id\":\"d1\",\"menuId\":\"m1\",\"bakeDate\":\"2026-11-20\","
+                        + "\"status\":\"CANCELLED\",\"pickupWindows\":[],\"offerings\":[],\"version\":2}");
+
+        viewModel.cancelSelectedDate(null);
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertNotNull(state.selectedDate);
+        assertTrue(state.selectedDate.isCancelled());
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/menu-dates/d1/cancel", request.getTarget());
+        JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
+        assertTrue(body.isJsonObject());
+        assertFalse(body.has("reason") && !body.get("reason").isJsonNull());
     }
 
     @Test
@@ -184,5 +401,20 @@ class MenuEditorViewModelTest {
     private void enqueue(int code, String body) {
         okhttp3.Headers headers = okhttp3.Headers.of("Content-Type", "application/json");
         server.enqueue(new mockwebserver3.MockResponse(code, headers, body));
+    }
+
+    private String draftMenuWithWindows() {
+        return "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"DRAFT\","
+                + "\"notificationEnabled\":true,\"dates\":[{\"id\":\"d1\",\"menuId\":\"m1\","
+                + "\"bakeDate\":\"2026-11-20\",\"status\":\"DRAFT\",\"pickupWindows\":["
+                + "{\"id\":\"w1\",\"menuDateId\":\"d1\",\"label\":\"9:00 AM - 9:30 AM\","
+                + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                + "\"endAt\":\"2026-11-20T16:30:00Z\",\"maxOrders\":6,"
+                + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"},"
+                + "{\"id\":\"w2\",\"menuDateId\":\"d1\",\"label\":\"9:30 AM - 10:00 AM\","
+                + "\"startAt\":\"2026-11-20T16:30:00Z\","
+                + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":6,"
+                + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}],"
+                + "\"offerings\":[],\"version\":1}],\"version\":2}";
     }
 }

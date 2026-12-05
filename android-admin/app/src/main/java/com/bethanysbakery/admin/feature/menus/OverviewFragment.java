@@ -14,6 +14,7 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.bethanysbakery.admin.BuildConfig;
 import com.bethanysbakery.admin.R;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 import com.bethanysbakery.admin.feature.menus.MenuEditorViewModel.EditorUiState;
@@ -49,7 +50,6 @@ public class OverviewFragment extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
 
-        viewModel();
         menusViewModel = new ViewModelProvider(this).get(MenusViewModel.class);
         editorViewModel = new ViewModelProvider(this).get(MenuEditorViewModel.class);
 
@@ -69,7 +69,7 @@ public class OverviewFragment extends Fragment {
         menusViewModel.getState().observe(getViewLifecycleOwner(), this::renderMenusList);
         editorViewModel.getState().observe(getViewLifecycleOwner(), this::render);
 
-        menusViewModel.loadMenus();
+        menusViewModel.setFilter(null);
     }
 
     @Override
@@ -77,33 +77,24 @@ public class OverviewFragment extends Fragment {
         super.onResume();
         // Refresh when the overview comes to the front so a just-published menu appears.
         if (menusViewModel != null) {
-            menusViewModel.loadMenus();
+            menusViewModel.setFilter(null);
         }
-    }
-
-    private void viewModel() {
-        // no-op placeholder kept for symmetry
     }
 
     private void renderMenusList(MenusViewModel.UiState state) {
         if (state.menus == null || state.menus.isEmpty()) {
+            currentMenu = null;
+            render(editorViewModel.getLastState());
             return;
         }
-        // Prefer the published menu; fall back to the most recently updated draft.
         Menu published = null;
-        Menu mostRecent = null;
         for (MenuSummary summary : state.menus) {
             if (summary.status == MenuStatus.PUBLISHED) {
                 published = summaryToMenu(summary);
                 break;
             }
-            if (mostRecent == null || summary.updatedAt != null
-                    && (mostRecent.updatedAt == null
-                            || summary.updatedAt.compareTo(mostRecent.updatedAt) > 0)) {
-                mostRecent = summaryToMenu(summary);
-            }
         }
-        currentMenu = published != null ? published : mostRecent;
+        currentMenu = published;
         render(editorViewModel.getLastState());
     }
 
@@ -144,8 +135,9 @@ public class OverviewFragment extends Fragment {
     }
 
     private String weekLabel(Menu menu) {
-        java.time.LocalDate date = parseBakeDate(menu.dates == null || menu.dates.isEmpty()
-                ? null : menu.dates.get(0).bakeDate);
+        java.time.LocalDate date = MenuDateUtils.parseLocalDate(
+                menu.dates == null || menu.dates.isEmpty()
+                        ? null : menu.dates.get(0).bakeDate);
         if (date == null) return "";
         return MenuDateUtils.weekLabel(date);
     }
@@ -156,19 +148,10 @@ public class OverviewFragment extends Fragment {
         for (int i = 0; i < menu.dates.size(); i++) {
             if (i > 0) sb.append("  ·  ");
             MenuDate date = menu.dates.get(i);
-            java.time.LocalDate d = parseBakeDate(date.bakeDate);
+            java.time.LocalDate d = MenuDateUtils.parseLocalDate(date.bakeDate);
             sb.append(d == null ? date.bakeDate : MenuDateUtils.dayFullLabel(d));
         }
         return sb.toString();
-    }
-
-    private java.time.LocalDate parseBakeDate(String bakeDate) {
-        if (bakeDate == null || bakeDate.isEmpty()) return null;
-        try {
-            return java.time.LocalDate.parse(bakeDate);
-        } catch (Exception e) {
-            return null;
-        }
     }
 
     private void openEditor() {
@@ -189,12 +172,13 @@ public class OverviewFragment extends Fragment {
     }
 
     private String publicMenuUrl() {
-        // Fetched from server config; falls back to the build-time default.
-        String url = getString(R.string.public_menu_url);
-        if (url == null || url.isEmpty()) {
-            url = "https://bakery.cherry-home.com/menu/";
-        }
-        return url;
+        return android.net.Uri.parse(BuildConfig.APP_ADMIN_API_URL)
+                .buildUpon()
+                .clearQuery()
+                .fragment(null)
+                .path("/menu/")
+                .build()
+                .toString();
     }
 
     private void createMenu() {

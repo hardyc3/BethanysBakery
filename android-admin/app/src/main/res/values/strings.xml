@@ -11,7 +11,6 @@
     <string name="edit_menu">Edit menu \u2192</string>
     <string name="share_link">Share link \u2198</string>
     <string name="share_menu">Share menu</string>
-    <string name="public_menu_url">https://bakery.cherry-home.com/menu/</string>
     <string name="create_next_week">+ Create next week\'s menu</string>
     <string name="no_menu_yet">No menu this week.</string>
     <string name="live">Live</string>
@@ -58,7 +57,6 @@
     <string name="orders_per_slot">Orders per slot</string>
     <string name="orders_close">Orders close</string>
     <string name="apply_pickup">Apply pickup settings</string>
-    <string name="pickup_saved">Pickup settings applied.</string>
     <string name="invalid_pickup_settings">Invalid pickup settings.</string>
     <string name="select_a_day_first">Select a baking day first.</string>
     <string name="past_date_not_allowed">Pick a future date.</string>
@@ -87,8 +85,8 @@
     <string name="cancel_date_body">Cancelling removes this baking day and notifies affected customers. This cannot be undone.</string>
     <string name="cancel_menu">Cancel menu</string>
     <string name="cancel_confirm">Confirm cancel</string>
-    <string name="cancel_reason_hint">Reason required</string>
-    <string name="cancel_reason_required">A reason is required to cancel.</string>
+    <string name="cancel_reason_hint">Optional reason</string>
+    <string name="cancel_reason_required">A reason is optional.</string>
 
     <!-- Sold out -->
     <string name="sold_out_note">When all %d are ordered, this item is automatically marked sold out for %s.</string>
@@ -99,6 +97,7 @@
     <string name="recipients_as_of">As of %s</string>
     <string name="recipients_total">Total: %d customers</string>
     <string name="recipients_channels">Email: %d  ·  SMS: %d</string>
+    <string name="recipients_change_note">Recipient count is a point-in-time preview and may change before scheduled send.</string>
     <string name="recipient_unknown">Customer</string>
     <string name="recipient_no_channels">No channel</string>
     <string name="recipients_none">No recipients in this preview page.</string>

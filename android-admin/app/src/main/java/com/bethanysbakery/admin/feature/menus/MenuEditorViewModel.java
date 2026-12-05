@@ -11,6 +11,7 @@ import com.bethanysbakery.admin.core.network.ApiError;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.Executor;
 
 import javax.inject.Inject;
@@ -163,6 +164,9 @@ public final class MenuEditorViewModel extends ViewModel {
                 if (result instanceof ApiCallResult.Success) {
                     Menu loaded = ((ApiCallResult.Success<Menu>) result).getValue();
                     this.menu = loaded;
+                    notificationEnabled = loaded.notificationEnabled == null
+                            || loaded.notificationEnabled;
+                    notifyAt = loaded.notifyAt;
                     if (selectedMenuDateId == null && !loaded.dates.isEmpty()) {
                         selectedMenuDateId = loaded.dates.get(0).id;
                     }
@@ -222,7 +226,7 @@ public final class MenuEditorViewModel extends ViewModel {
     /* ---------- Baking days ---------- */
 
     public void addBakingDay(java.time.LocalDate bakeDate) {
-        if (menu == null) return;
+        if (menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), true, null, false, null, null,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null));
@@ -255,7 +259,7 @@ public final class MenuEditorViewModel extends ViewModel {
 
     public void addPickupWindow(PickupWindowWrite window) {
         MenuDate date = selectedDate();
-        if (date == null || menu == null) return;
+        if (date == null || menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null));
@@ -268,7 +272,7 @@ public final class MenuEditorViewModel extends ViewModel {
                     next.add(created != null ? created
                             : new PickupWindow(null, date.id, window.label, window.startAt,
                                     window.endAt, window.maxOrders, 0, null, null, "ACTIVE", null));
-                    applyWindows(next);
+                    applyWindows(date.id, next);
                 } else {
                     setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
                             ((ApiCallResult.Failure<PickupWindow>) result).getError(), null,
@@ -281,7 +285,7 @@ public final class MenuEditorViewModel extends ViewModel {
 
     public void updatePickupWindow(String windowId, PickupWindowWrite window) {
         MenuDate date = selectedDate();
-        if (date == null || menu == null) return;
+        if (date == null || menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null));
@@ -298,7 +302,7 @@ public final class MenuEditorViewModel extends ViewModel {
                             break;
                         }
                     }
-                    applyWindows(next);
+                    applyWindows(date.id, next);
                 } else {
                     setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
                             ((ApiCallResult.Failure<PickupWindow>) result).getError(), null,
@@ -311,7 +315,7 @@ public final class MenuEditorViewModel extends ViewModel {
 
     public void removePickupWindow(String windowId) {
         MenuDate date = selectedDate();
-        if (date == null || menu == null) return;
+        if (date == null || menu == null || !menu.isDraft()) return;
         PickupWindow existing = null;
         for (PickupWindow w : date.pickupWindows) {
             if (w.id != null && w.id.equals(windowId)) {
@@ -329,7 +333,7 @@ public final class MenuEditorViewModel extends ViewModel {
                 if (result instanceof ApiCallResult.Success) {
                     List<PickupWindow> next = new ArrayList<>(date.pickupWindows);
                     next.removeIf(w -> w.id != null && w.id.equals(windowId));
-                    applyWindows(next);
+                    applyWindows(date.id, next);
                 } else {
                     setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
                             ((ApiCallResult.Failure<Void>) result).getError(), null,
@@ -340,19 +344,119 @@ public final class MenuEditorViewModel extends ViewModel {
         });
     }
 
-    private void applyWindows(List<PickupWindow> windows) {
+    public void savePickupWindows(List<PickupWindowWrite> desiredWindows) {
         MenuDate date = selectedDate();
-        if (date == null || menu == null) return;
-        MenuDate nextDate = new MenuDate(date.id, date.menuId, date.bakeDate, date.status,
-                date.reminderSentAt, date.cancelledAt, date.cancellationReason, windows,
-                date.offerings, date.version);
+        if (date == null || menu == null || !menu.isDraft()
+                || desiredWindows == null || desiredWindows.isEmpty()) return;
+        Menu menuAtStart = menu;
+        String menuId = menu.id;
+        String menuDateId = date.id;
+        List<PickupWindow> existing = new ArrayList<>(date.pickupWindows);
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false,
+                null));
+        background.execute(() -> {
+            PickupWindowReconciliation reconciliation =
+                    reconcilePickupWindows(menuDateId, existing, desiredWindows);
+            if (reconciliation.failure != null) {
+                ApiCallResult<Menu> refreshed = repository.getMenu(menuId);
+                Menu currentMenu = refreshed instanceof ApiCallResult.Success
+                        ? ((ApiCallResult.Success<Menu>) refreshed).getValue() : menuAtStart;
+                ApiError finalFailure = reconciliation.failure;
+                ui.post(() -> {
+                    menu = currentMenu;
+                    setState(new EditorUiState(menu, selectedDate(menu), false, finalFailure,
+                            false, null, null, notificationEnabled, notifyAt, false, null,
+                            null, false, null, false, null));
+                });
+                return;
+            }
+            ui.post(() -> applyWindows(menuDateId, reconciliation.saved));
+        });
+    }
+
+    private PickupWindowReconciliation reconcilePickupWindows(
+            String menuDateId,
+            List<PickupWindow> existing,
+            List<PickupWindowWrite> desiredWindows) {
+        List<PickupWindow> saved = new ArrayList<>();
+        int sharedCount = Math.min(existing.size(), desiredWindows.size());
+
+        for (int i = 0; i < sharedCount; i++) {
+            PickupWindow current = existing.get(i);
+            PickupWindowWrite desired = desiredWindows.get(i);
+            if (current.id == null) {
+                return new PickupWindowReconciliation(saved,
+                        missingPickupWindowIdentifier());
+            }
+            if (sameWindow(current, desired)) {
+                saved.add(current);
+                continue;
+            }
+            ApiCallResult<PickupWindow> result =
+                    repository.updatePickupWindow(current.id, desired);
+            if (result instanceof ApiCallResult.Success) {
+                saved.add(((ApiCallResult.Success<PickupWindow>) result).getValue());
+            } else {
+                return new PickupWindowReconciliation(saved,
+                        ((ApiCallResult.Failure<PickupWindow>) result).getError());
+            }
+        }
+
+        for (int i = sharedCount; i < desiredWindows.size(); i++) {
+            ApiCallResult<PickupWindow> result =
+                    repository.createPickupWindow(menuDateId, desiredWindows.get(i));
+            if (result instanceof ApiCallResult.Success) {
+                saved.add(((ApiCallResult.Success<PickupWindow>) result).getValue());
+            } else {
+                return new PickupWindowReconciliation(saved,
+                        ((ApiCallResult.Failure<PickupWindow>) result).getError());
+            }
+        }
+
+        for (int i = desiredWindows.size(); i < existing.size(); i++) {
+            String windowId = existing.get(i).id;
+            if (windowId == null) {
+                return new PickupWindowReconciliation(saved,
+                        missingPickupWindowIdentifier());
+            }
+            ApiCallResult<Void> result = repository.deletePickupWindow(windowId);
+            if (!(result instanceof ApiCallResult.Success)) {
+                return new PickupWindowReconciliation(saved,
+                        ((ApiCallResult.Failure<Void>) result).getError());
+            }
+        }
+        return new PickupWindowReconciliation(saved, null);
+    }
+
+    private ApiError missingPickupWindowIdentifier() {
+        return new ApiError("INVALID_STATE", 409,
+                "Pickup window is missing an identifier.");
+    }
+
+    private boolean sameWindow(PickupWindow current, PickupWindowWrite desired) {
+        return Objects.equals(current.label, desired.label)
+                && Objects.equals(current.startAt, desired.startAt)
+                && Objects.equals(current.endAt, desired.endAt)
+                && Objects.equals(current.maxOrders, desired.maxOrders);
+    }
+
+    private void applyWindows(String menuDateId, List<PickupWindow> windows) {
+        if (menu == null) return;
         List<MenuDate> nextDates = new ArrayList<>(menu.dates);
+        boolean found = false;
         for (int i = 0; i < nextDates.size(); i++) {
-            if (nextDates.get(i).id.equals(date.id)) {
+            MenuDate date = nextDates.get(i);
+            if (menuDateId.equals(date.id)) {
+                MenuDate nextDate = new MenuDate(date.id, date.menuId, date.bakeDate, date.status,
+                        date.reminderSentAt, date.cancelledAt, date.cancellationReason, windows,
+                        date.offerings, date.version);
                 nextDates.set(i, nextDate);
+                found = true;
                 break;
             }
         }
+        if (!found) return;
         Menu nextMenu = new Menu(menu.id, menu.title, menu.notes, menu.status,
                 menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
                 menu.publishedAt, menu.cancelledAt, menu.cancellationReason, nextDates,
@@ -364,7 +468,7 @@ public final class MenuEditorViewModel extends ViewModel {
     /* ---------- Draft save ---------- */
 
     public void saveDraft() {
-        if (menu == null) return;
+        if (menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null));
@@ -427,7 +531,7 @@ public final class MenuEditorViewModel extends ViewModel {
     }
 
     public void publish() {
-        if (menu == null) return;
+        if (menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
                 notificationEnabled, notifyAt, true, null, null, false, null, false,
                 null));
@@ -539,6 +643,16 @@ public final class MenuEditorViewModel extends ViewModel {
         return new EditorUiState(menu, selectedDate(menu), loading, error, false, null, saveMessage,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null);
+    }
+
+    private static final class PickupWindowReconciliation {
+        final List<PickupWindow> saved;
+        final ApiError failure;
+
+        PickupWindowReconciliation(List<PickupWindow> saved, ApiError failure) {
+            this.saved = saved;
+            this.failure = failure;
+        }
     }
 
     private MenuDate selectedDate(Menu menu) {

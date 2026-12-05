@@ -5,11 +5,13 @@ import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 
-import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executor;
 
 import javax.inject.Inject;
+
+import retrofit2.Response;
 
 /**
  * Repository for the Admin Menus and Admin Notifications contracts.
@@ -27,268 +29,119 @@ public final class MenuRepository {
         this.background = background;
     }
 
-    public Executor background() {
-        return background;
+    /**
+     * Execute a blocking Retrofit call and map it to ApiCallResult. Successful responses with a
+     * body (or, when acceptEmptyBody is true, any 2xx including 204) become Success; everything
+     * else (HTTP error codes, exceptions) becomes Failure with the mapped ApiError. Callers run
+     * this on a background thread.
+     *
+     * @param acceptEmptyBody treat a successful response with a null body (e.g. 204) as Success.
+     */
+    private <T> ApiCallResult<T> execute(Callable<Response<T>> call, boolean acceptEmptyBody) {
+        try {
+            Response<T> response = call.call();
+            if (response.isSuccessful() && (response.body() != null || acceptEmptyBody)) {
+                return new ApiCallResult.Success<>(response.body());
+            }
+            return new ApiCallResult.Failure<>(apiError(response));
+        } catch (Exception e) {
+            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
+        }
     }
 
     /* ---------- Public config ---------- */
 
     public ApiCallResult<PublicConfig> getPublicConfig() {
-        try {
-            retrofit2.Response<PublicConfig> response = api.getPublicConfig().execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.getPublicConfig().execute(), false);
     }
 
     /* ---------- Menus ---------- */
 
     public ApiCallResult<List<MenuSummary>> listMenus(MenuStatus status) {
-        try {
-            retrofit2.Response<List<MenuSummary>> response = api.listMenus(status).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.listMenus(status).execute(), false);
     }
 
     public ApiCallResult<Menu> createMenu(MenuWrite menu) {
-        try {
-            retrofit2.Response<Menu> response = api.createMenu(menu).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.createMenu(menu).execute(), false);
     }
 
     public ApiCallResult<Menu> getMenu(String menuId) {
-        try {
-            retrofit2.Response<Menu> response = api.getMenu(menuId).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.getMenu(menuId).execute(), false);
     }
 
     public ApiCallResult<Menu> updateMenu(String menuId, MenuWrite menu) {
-        try {
-            retrofit2.Response<Menu> response = api.updateMenu(menuId, menu).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.updateMenu(menuId, menu).execute(), false);
     }
 
     public ApiCallResult<Void> deleteDraftMenu(String menuId) {
-        try {
-            retrofit2.Response<Void> response = api.deleteDraftMenu(menuId).execute();
-            if (response.isSuccessful() || response.code() == 204) {
-                return new ApiCallResult.Success<>(null);
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.deleteDraftMenu(menuId).execute(), true);
     }
 
     public ApiCallResult<Menu> publishMenu(String menuId, PublishMenuRequest request) {
-        try {
-            retrofit2.Response<Menu> response = api.publishMenu(menuId, request).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.publishMenu(menuId, request).execute(), false);
     }
 
     public ApiCallResult<Menu> cancelMenu(String menuId, CancelMenuRequest request) {
-        try {
-            retrofit2.Response<Menu> response = api.cancelMenu(menuId, request).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.cancelMenu(menuId, request).execute(), false);
     }
 
     /* ---------- Menu dates ---------- */
 
     public ApiCallResult<MenuDate> addMenuDate(String menuId, MenuDateWrite date) {
-        try {
-            retrofit2.Response<MenuDate> response = api.addMenuDate(menuId, date).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.addMenuDate(menuId, date).execute(), false);
     }
 
     public ApiCallResult<MenuDate> getMenuDate(String menuDateId) {
-        try {
-            retrofit2.Response<MenuDate> response = api.getMenuDate(menuDateId).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.getMenuDate(menuDateId).execute(), false);
     }
 
     public ApiCallResult<MenuDate> updateMenuDate(String menuDateId, MenuDateWrite date) {
-        try {
-            retrofit2.Response<MenuDate> response = api.updateMenuDate(menuDateId, date).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.updateMenuDate(menuDateId, date).execute(), false);
     }
 
     public ApiCallResult<Void> deleteDraftMenuDate(String menuDateId) {
-        try {
-            retrofit2.Response<Void> response = api.deleteDraftMenuDate(menuDateId).execute();
-            if (response.isSuccessful() || response.code() == 204) {
-                return new ApiCallResult.Success<>(null);
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.deleteDraftMenuDate(menuDateId).execute(), true);
     }
 
     public ApiCallResult<MenuDate> cancelMenuDate(String menuDateId, CancelMenuDateRequest request) {
-        try {
-            retrofit2.Response<MenuDate> response = api.cancelMenuDate(menuDateId, request).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.cancelMenuDate(menuDateId, request).execute(), false);
     }
 
     /* ---------- Pickup windows ---------- */
 
     public ApiCallResult<PickupWindow> createPickupWindow(String menuDateId,
                                                           PickupWindowWrite window) {
-        try {
-            retrofit2.Response<PickupWindow> response =
-                    api.createPickupWindow(menuDateId, window).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.createPickupWindow(menuDateId, window).execute(), false);
     }
 
     public ApiCallResult<PickupWindow> updatePickupWindow(String windowId,
                                                           PickupWindowWrite window) {
-        try {
-            retrofit2.Response<PickupWindow> response =
-                    api.updatePickupWindow(windowId, window).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.updatePickupWindow(windowId, window).execute(), false);
     }
 
     public ApiCallResult<Void> deletePickupWindow(String windowId) {
-        try {
-            retrofit2.Response<Void> response = api.deletePickupWindow(windowId).execute();
-            if (response.isSuccessful() || response.code() == 204) {
-                return new ApiCallResult.Success<>(null);
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.deletePickupWindow(windowId).execute(), true);
     }
 
     /* ---------- Offerings ---------- */
 
     public ApiCallResult<List<Offering>> listOfferings(String menuDateId) {
-        try {
-            retrofit2.Response<List<Offering>> response = api.listOfferings(menuDateId).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.listOfferings(menuDateId).execute(), false);
     }
 
     public ApiCallResult<Offering> createOffering(String menuDateId, OfferingWrite offering) {
-        try {
-            retrofit2.Response<Offering> response =
-                    api.createOffering(menuDateId, offering).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.createOffering(menuDateId, offering).execute(), false);
     }
 
     public ApiCallResult<Offering> updateOffering(String offeringId, OfferingWrite offering) {
-        try {
-            retrofit2.Response<Offering> response =
-                    api.updateOffering(offeringId, offering).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.updateOffering(offeringId, offering).execute(), false);
     }
 
     /* ---------- Notifications ---------- */
 
     public ApiCallResult<NotificationRecipientPreview> previewNotificationRecipients(
             NotificationRecipientPreviewRequest request) {
-        try {
-            retrofit2.Response<NotificationRecipientPreview> response =
-                    api.previewNotificationRecipients(request).execute();
-            if (response.isSuccessful() && response.body() != null) {
-                return new ApiCallResult.Success<>(response.body());
-            }
-            return new ApiCallResult.Failure<>(apiError(response));
-        } catch (Exception e) {
-            return new ApiCallResult.Failure<>(ApiError.fromThrowable(e));
-        }
+        return execute(() -> api.previewNotificationRecipients(request).execute(), false);
     }
 
     private static ApiError apiError(retrofit2.Response<?> response) {
@@ -309,14 +162,5 @@ public final class MenuRepository {
         } catch (Exception ignored) {
             return null;
         }
-    }
-
-    public static final class EmptyResult {
-        private EmptyResult() {
-        }
-    }
-
-    public static List<MenuSummary> emptyMenuSummaries() {
-        return Collections.emptyList();
     }
 }

@@ -71,11 +71,9 @@ public final class Offering {
         return "ACTIVE".equals(status);
     }
 
-    /** Available quantity per the domain invariant: max(0, quantityLimit - reservedCount). */
+    /** Return the server-authoritative available quantity. */
     public int availableQuantity() {
-        if (quantityLimit == null) return 0;
-        int remaining = quantityLimit - (reservedCount == null ? 0 : reservedCount);
-        return remaining < 0 ? 0 : remaining;
+        return availableQuantity == null ? 0 : availableQuantity;
     }
 
     public boolean isSoldOut() {

@@ -36,6 +36,15 @@
         android:textSize="13sp"
         android:textColor="#6B3F2A" />
 
+    <TextView
+        android:id="@+id/previewNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/recipients_change_note"
+        android:textSize="12sp"
+        android:textColor="#6B3F2A" />
+
     <LinearLayout
         android:id="@+id/recipientList"
         android:layout_width="match_parent"

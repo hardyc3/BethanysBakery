@@ -6,6 +6,7 @@ import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -65,15 +66,14 @@ public final class MenuDateUtils {
 
     /**
      * Derive pickup windows by slicing [pickupStarts, pickupEnds] into equal slots of
-     * slotLengthMinutes. Each window gets maxOrders = ordersPerSlot and orderCutoffAt = ordersClose.
-     * All inputs are Denver local times on bakeDate; output instants are UTC.
+     * slotLengthMinutes. Each window gets maxOrders = ordersPerSlot. All inputs are Denver local
+     * times on bakeDate; output instants are UTC.
      */
     public static List<PickupWindowWrite> deriveWindows(LocalDate bakeDate,
                                                         LocalTime pickupStarts,
                                                         LocalTime pickupEnds,
                                                         int slotLengthMinutes,
-                                                        int ordersPerSlot,
-                                                        LocalTime ordersClose) {
+                                                        int ordersPerSlot) {
         List<PickupWindowWrite> windows = new ArrayList<>();
         if (pickupStarts == null || pickupEnds == null
                 || !pickupEnds.isAfter(pickupStarts)
@@ -81,7 +81,6 @@ public final class MenuDateUtils {
             return windows;
         }
         LocalTime cursor = pickupStarts;
-        int slotIndex = 1;
         while (cursor.isBefore(pickupEnds)) {
             LocalTime slotEnd = cursor.plusMinutes(slotLengthMinutes);
             if (slotEnd.isAfter(pickupEnds)) {
@@ -94,10 +93,19 @@ public final class MenuDateUtils {
                     toUtcInstant(bakeDate, slotEnd),
                     ordersPerSlot));
             cursor = slotEnd;
-            slotIndex++;
             if (cursor.equals(pickupEnds)) break;
         }
         return windows;
+    }
+
+    /** Parse a YYYY-MM-DD bake date; returns null when blank or unparseable. */
+    public static LocalDate parseLocalDate(String bakeDate) {
+        if (bakeDate == null || bakeDate.isEmpty()) return null;
+        try {
+            return LocalDate.parse(bakeDate);
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     private static String slotLabel(LocalTime start, LocalTime end) {

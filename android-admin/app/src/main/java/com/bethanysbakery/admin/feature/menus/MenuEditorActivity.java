@@ -25,6 +25,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
 import com.bethanysbakery.admin.core.network.ApiCallResult;
+import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 import com.bethanysbakery.admin.feature.menus.MenuEditorViewModel.EditorUiState;
 import com.bethanysbakery.admin.feature.menus.MenuRepository;
@@ -32,8 +33,8 @@ import com.bethanysbakery.admin.feature.menus.MenuRepository;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import javax.inject.Inject;
 
@@ -70,6 +71,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     private EditText ordersPerSlot;
     private EditText ordersClose;
     private TextView pickupAddress;
+    private Button applyPickupButton;
     private Button saveDraftButton;
     private CheckBox notificationEnabled;
     private EditText notifyAt;
@@ -83,8 +85,6 @@ public final class MenuEditorActivity extends ComponentActivity {
     private TextView errorText;
 
     private LocalDate selectedBakeDate;
-    private String publicMenuUrl;
-
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -135,7 +135,7 @@ public final class MenuEditorActivity extends ComponentActivity {
             viewModel.createNewMenu(getString(R.string.new_menu_default_title));
         }
 
-        addDayButton.setOnClickListener(v -> pickBakeDate(null));
+        addDayButton.setOnClickListener(v -> pickBakeDate());
         saveDraftButton.setOnClickListener(v -> viewModel.saveDraft());
         notificationEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
             @Override
@@ -153,8 +153,8 @@ public final class MenuEditorActivity extends ComponentActivity {
         pickupEnds.setOnClickListener(v -> pickTime(pickupEnds));
         // ordersClose is read-only: derived from pickup starts minus 12h (domain model §6).
 
-        Button applyPickup = findViewById(R.id.applyPickup);
-        applyPickup.setOnClickListener(v -> applyPickupSettings());
+        applyPickupButton = findViewById(R.id.applyPickup);
+        applyPickupButton.setOnClickListener(v -> applyPickupSettings());
 
         viewModel.getState().observe(this, this::render);
     }
@@ -165,37 +165,30 @@ public final class MenuEditorActivity extends ComponentActivity {
         errorText.setVisibility(View.GONE);
         statusMessage.setVisibility(View.GONE);
 
-        if (state.error != null) {
-            errorText.setText(state.error.getTitle() + (state.error.getDetail() != null
-                    ? ": " + state.error.getDetail() : ""));
-            errorText.setVisibility(View.VISIBLE);
-        }
-        if (state.saveError != null) {
-            errorText.setText("Save failed: " + state.saveError.getTitle());
-            errorText.setVisibility(View.VISIBLE);
-        }
-        if (state.publishError != null) {
-            errorText.setText("Publish failed: " + state.publishError.getTitle());
-            errorText.setVisibility(View.VISIBLE);
-        }
-        if (state.cancelError != null) {
-            errorText.setText("Cancel failed: " + state.cancelError.getTitle());
-            errorText.setVisibility(View.VISIBLE);
-        }
-        if (state.saveMessage != null && !state.saveMessage.isEmpty()) {
-            statusMessage.setText(state.saveMessage);
-            statusMessage.setVisibility(View.VISIBLE);
-        }
+        showError(state.error, null, true);
+        showError(state.saveError, "Save failed: ", false);
+        showError(state.publishError, "Publish failed: ", false);
+        showError(state.cancelError, "Cancel failed: ", false);
+        showStatus(state.saveMessage);
 
         Menu menu = state.menu;
         boolean hasMenu = menu != null;
         dayEditor.setVisibility(hasMenu && state.hasSelectedDate() ? View.VISIBLE : View.GONE);
-        addDayButton.setEnabled(hasMenu && !state.isPublished());
+        addDayButton.setEnabled(hasMenu && state.isDraft() && !state.saving);
+        boolean draft = state.isDraft();
+        boolean canEditPickup = draft && !state.saving;
+        pickupStarts.setEnabled(canEditPickup);
+        pickupEnds.setEnabled(canEditPickup);
+        slotLength.setEnabled(canEditPickup);
+        ordersPerSlot.setEnabled(canEditPickup);
+        applyPickupButton.setEnabled(canEditPickup);
         publishButton.setEnabled(hasMenu && state.isDraft());
         cancelMenuButton.setEnabled(hasMenu && (state.isDraft() || state.isPublished()));
         boolean dateSelected = state.hasSelectedDate();
         cancelDateButton.setVisibility(dateSelected ? View.VISIBLE : View.GONE);
-        cancelDateButton.setEnabled(dateSelected && state.isDraft());
+        cancelDateButton.setEnabled(dateSelected
+                && (state.isDraft() || state.isPublished())
+                && !state.selectedDate.isCancelled());
 
         if (!hasMenu) {
             headerTitle.setText(R.string.this_weeks_menu);
@@ -217,10 +210,29 @@ public final class MenuEditorActivity extends ComponentActivity {
         headerSubtitle.setText(published
                 ? getString(R.string.subtitle_published)
                 : getString(R.string.subtitle_draft));
+        saveDraftButton.setEnabled(draft && !state.saving);
 
         renderDayChips(menu, state.selectedDate != null ? state.selectedDate.id : null);
         renderSelectedDay(state);
         renderPublish(state);
+    }
+
+    private void showError(ApiError error, String prefix, boolean includeDetail) {
+        if (error == null) return;
+        StringBuilder text = new StringBuilder();
+        if (prefix != null) text.append(prefix);
+        text.append(error.getTitle());
+        if (includeDetail && error.getDetail() != null) {
+            text.append(": ").append(error.getDetail());
+        }
+        errorText.setText(text);
+        errorText.setVisibility(View.VISIBLE);
+    }
+
+    private void showStatus(CharSequence text) {
+        if (text == null || text.length() == 0) return;
+        statusMessage.setText(text);
+        statusMessage.setVisibility(View.VISIBLE);
     }
 
     private void renderSelectedDay(EditorUiState state) {
@@ -233,8 +245,9 @@ public final class MenuEditorActivity extends ComponentActivity {
         }
 
         MenuDate date = state.selectedDate;
+        selectedBakeDate = MenuDateUtils.parseLocalDate(date.bakeDate);
         selectedDayLabel.setText(MenuDateUtils.dayFullLabel(
-                parseBakeDate(date.bakeDate)));
+                MenuDateUtils.parseLocalDate(date.bakeDate)));
 
         // Offerings (items)
         itemsContainer.removeAllViews();
@@ -256,12 +269,15 @@ public final class MenuEditorActivity extends ComponentActivity {
                 + " " + getString(R.string.pickup_address_value));
         // Display first window values if present, else defaults
         if (date.pickupWindows != null && !date.pickupWindows.isEmpty()) {
-            PickupWindow w = date.pickupWindows.get(0);
-            pickupStarts.setText(formatTime(w.startAt));
-            pickupEnds.setText(formatTime(w.endAt));
-            slotLength.setText(String.valueOf(windowMinutes(w.startAt, w.endAt)));
-            ordersPerSlot.setText(String.valueOf(w.maxOrders == null ? 0 : w.maxOrders));
-            ordersClose.setText(formatDateTime(w.orderCutoffAt));
+            PickupWindow firstWindow = date.pickupWindows.get(0);
+            PickupWindow lastWindow = date.pickupWindows.get(date.pickupWindows.size() - 1);
+            pickupStarts.setText(formatTime(firstWindow.startAt));
+            pickupEnds.setText(formatTime(lastWindow.endAt));
+            slotLength.setText(String.valueOf(
+                    windowMinutes(firstWindow.startAt, firstWindow.endAt)));
+            ordersPerSlot.setText(String.valueOf(
+                    firstWindow.maxOrders == null ? 0 : firstWindow.maxOrders));
+            ordersClose.setText(formatDateTime(firstWindow.orderCutoffAt));
         } else {
             pickupStarts.setText("");
             pickupEnds.setText("");
@@ -277,8 +293,6 @@ public final class MenuEditorActivity extends ComponentActivity {
             if (result instanceof ApiCallResult.Success) {
                 PublicConfig config = ((ApiCallResult.Success<PublicConfig>) result).getValue();
                 if (config != null) {
-                    publicMenuUrl = config.mapsUrl != null && !config.mapsUrl.isEmpty()
-                            ? config.mapsUrl : publicMenuUrl;
                     final String address = config.pickupAddress;
                     new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
                         if (pickupAddress != null && address != null && !address.isEmpty()) {
@@ -327,19 +341,11 @@ public final class MenuEditorActivity extends ComponentActivity {
         card.setPadding(16, 12, 16, 12);
         card.setBackgroundColor(getResources().getColor(R.color.bakery_cream));
 
-        TextView name = new TextView(this);
-        name.setText(offering.name == null || offering.name.isEmpty()
-                ? getString(R.string.untitled_item) : offering.name);
-        name.setTextSize(16);
-        name.setTypeface(null, android.graphics.Typeface.BOLD);
-        card.addView(name);
+        card.addView(text(offering.name == null || offering.name.isEmpty()
+                ? getString(R.string.untitled_item) : offering.name, 16, null, true));
 
         if (offering.description != null && !offering.description.isEmpty()) {
-            TextView desc = new TextView(this);
-            desc.setText(offering.description);
-            desc.setTextSize(13);
-            desc.setTextColor(0xFF6B3F2A);
-            card.addView(desc);
+            card.addView(text(offering.description, 13, 0xFF6B3F2A, false));
         }
 
         LinearLayout row = new LinearLayout(this);
@@ -347,43 +353,27 @@ public final class MenuEditorActivity extends ComponentActivity {
         row.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         row.setPadding(0, 8, 0, 0);
+        row.addView(text(priceString(offering.priceCents), 14, null, false));
+        row.addView(text("· bake limit "
+                + (offering.quantityLimit == null ? "?" : offering.quantityLimit),
+                14, 0xFF6B3F2A, false));
 
-        TextView price = new TextView(this);
-        price.setText(priceString(offering.priceCents));
-        price.setTextSize(14);
-        row.addView(price);
-
-        TextView limit = new TextView(this);
-        limit.setText("· bake limit " + (offering.quantityLimit == null ? "?" : offering.quantityLimit));
-        limit.setTextSize(14);
-        limit.setTextColor(0xFF6B3F2A);
-        row.addView(limit);
-
-        TextView availability = new TextView(this);
         int ordered = offering.reservedCount == null ? 0 : offering.reservedCount;
         int available = offering.availableQuantity();
         boolean soldOut = offering.isSoldOut();
-        availability.setText(ordered + " ordered · " + available + " still available"
-                + (soldOut ? "  ·  SOLD OUT" : ""));
-        availability.setTextSize(13);
-        availability.setTextColor(soldOut ? 0xFFB3261E : 0xFF2E7D32);
-        row.addView(availability);
-
+        row.addView(text(ordered + " ordered · " + available + " still available"
+                + (soldOut ? "  ·  SOLD OUT" : ""), 13,
+                soldOut ? 0xFFB3261E : 0xFF2E7D32, false));
         card.addView(row);
 
-        TextView soldOutNote = new TextView(this);
-        soldOutNote.setText(getString(R.string.sold_out_note,
-                offering.quantityLimit == null ? 0 : offering.quantityLimit,
-                dayLabel(offering)));
-        soldOutNote.setTextSize(12);
-        soldOutNote.setTextColor(0xFF9C6B44);
+        TextView soldOutNote = text(getString(R.string.sold_out_note,
+                offering.quantityLimit == null ? 0 : offering.quantityLimit, dayLabel(offering)),
+                12, 0xFF9C6B44, false);
         soldOutNote.setPadding(0, 4, 0, 0);
         card.addView(soldOutNote);
 
         // Manage link to A4/A5
-        TextView manage = new TextView(this);
-        manage.setText(getString(R.string.manage_more_items));
-        manage.setTextSize(13);
+        TextView manage = text(getString(R.string.manage_more_items), 13, null, false);
         manage.setPadding(0, 8, 0, 0);
         manage.setClickable(true);
         manage.setFocusable(true);
@@ -393,9 +383,19 @@ public final class MenuEditorActivity extends ComponentActivity {
         return card;
     }
 
+    /** Build a styled TextView without repeating new/setText/setTextSize/setTextColor. */
+    private TextView text(String text, float size, Integer color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(size);
+        if (color != null) view.setTextColor(color);
+        if (bold) view.setTypeface(null, android.graphics.Typeface.BOLD);
+        return view;
+    }
+
     /* ---------- actions ---------- */
 
-    private void pickBakeDate(Integer existingIndex) {
+    private void pickBakeDate() {
         LocalDate now = LocalDate.now(MenuDateUtils.denver());
         DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
             LocalDate chosen = LocalDate.of(year, month + 1, dayOfMonth);
@@ -417,23 +417,10 @@ public final class MenuEditorActivity extends ComponentActivity {
         dialog.show();
     }
 
-    private void pickDateTime(EditText target) {
-        LocalDate now = LocalDate.now(MenuDateUtils.denver());
-        LocalTime nowTime = LocalTime.now(MenuDateUtils.denver());
-        DatePickerDialog dateDialog = new DatePickerDialog(this, (view, year, month, dayOfMonth) -> {
-            LocalDate chosen = LocalDate.of(year, month + 1, dayOfMonth);
-            TimePickerDialog timeDialog = new TimePickerDialog(this, (t, hour, minute) -> {
-                LocalTime time = LocalTime.of(hour, minute);
-                target.setText(chosen + " " + String.format(Locale.ROOT, "%02d:%02d", hour, minute));
-            }, nowTime.getHour(), nowTime.getMinute(), true);
-            timeDialog.show();
-        }, now.getYear(), now.getMonthValue() - 1, now.getDayOfMonth());
-        dateDialog.show();
-    }
-
     private void applyPickupSettings() {
-        MenuDate date = viewModel.getState().getValue() != null
-                ? viewModel.getState().getValue().selectedDate : null;
+        EditorUiState state = viewModel.getState().getValue();
+        if (state == null || !state.isDraft()) return;
+        MenuDate date = state.selectedDate;
         if (date == null || selectedBakeDate == null) {
             Toast.makeText(this, R.string.select_a_day_first, Toast.LENGTH_SHORT).show();
             return;
@@ -443,22 +430,13 @@ public final class MenuEditorActivity extends ComponentActivity {
             LocalTime ends = parseTime(pickupEnds.getText().toString());
             int slot = Integer.parseInt(slotLength.getText().toString());
             int perSlot = Integer.parseInt(ordersPerSlot.getText().toString());
-            LocalTime close = null;
-            String closeText = ordersClose.getText().toString();
-            if (!TextUtils.isEmpty(closeText)) {
-                close = parseCloseTime(closeText);
-            }
             java.util.List<PickupWindowWrite> windows = MenuDateUtils.deriveWindows(
-                    selectedBakeDate, starts, ends, slot, perSlot, close);
+                    selectedBakeDate, starts, ends, slot, perSlot);
             if (windows.isEmpty()) {
                 Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
                 return;
             }
-            for (PickupWindowWrite w : windows) {
-                viewModel.addPickupWindow(w);
-            }
-            viewModel.saveDraft();
-            Toast.makeText(this, R.string.pickup_saved, Toast.LENGTH_SHORT).show();
+            viewModel.savePickupWindows(windows);
         } catch (Exception e) {
             Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
         }
@@ -496,24 +474,8 @@ public final class MenuEditorActivity extends ComponentActivity {
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.cancel_menu_title))
                 .setMessage(getString(R.string.cancel_menu_body))
-                .setPositiveButton(getString(R.string.cancel_menu), (d, w) -> {
-                    View prompt = LayoutInflater.from(this).inflate(
-                            R.layout.dialog_cancel_reason, null, false);
-                    EditText reason = prompt.findViewById(R.id.cancelReason);
-                    new AlertDialog.Builder(this)
-                            .setView(prompt)
-                            .setPositiveButton(getString(R.string.cancel_confirm), (d2, w2) -> {
-                                String reasonText = reason.getText().toString();
-                                if (TextUtils.isEmpty(reasonText)) {
-                                    Toast.makeText(this, R.string.cancel_reason_required,
-                                            Toast.LENGTH_SHORT).show();
-                                    return;
-                                }
-                                viewModel.cancelMenu(reasonText);
-                            })
-                            .setNegativeButton(getString(android.R.string.cancel), null)
-                            .show();
-                })
+                .setPositiveButton(getString(R.string.cancel_menu), (d, w) ->
+                        askCancelReason(viewModel::cancelMenu))
                 .setNegativeButton(getString(android.R.string.cancel), null)
                 .show();
     }
@@ -524,23 +486,22 @@ public final class MenuEditorActivity extends ComponentActivity {
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.cancel_date_title))
                 .setMessage(getString(R.string.cancel_date_body))
-                .setPositiveButton(getString(R.string.cancel_menu), (d, w) -> {
-                    View prompt = LayoutInflater.from(this).inflate(
-                            R.layout.dialog_cancel_reason, null, false);
-                    EditText reason = prompt.findViewById(R.id.cancelReason);
-                    new AlertDialog.Builder(this)
-                            .setView(prompt)
-                            .setPositiveButton(getString(R.string.cancel_confirm), (d2, w2) -> {
-                                String reasonText = reason.getText().toString();
-                                if (TextUtils.isEmpty(reasonText)) {
-                                    Toast.makeText(this, R.string.cancel_reason_required,
-                                            Toast.LENGTH_SHORT).show();
-                                    return;
-                                }
-                                viewModel.cancelSelectedDate(reasonText);
-                            })
-                            .setNegativeButton(getString(android.R.string.cancel), null)
-                            .show();
+                .setPositiveButton(getString(R.string.cancel_menu), (d, w) ->
+                        askCancelReason(viewModel::cancelSelectedDate))
+                .setNegativeButton(getString(android.R.string.cancel), null)
+                .show();
+    }
+
+    /** Prompt for an optional cancellation reason, then invoke the supplied cancel action. */
+    private void askCancelReason(Consumer<String> onConfirmed) {
+        View prompt = LayoutInflater.from(this).inflate(
+                R.layout.dialog_cancel_reason, null, false);
+        EditText reason = prompt.findViewById(R.id.cancelReason);
+        new AlertDialog.Builder(this)
+                .setView(prompt)
+                .setPositiveButton(getString(R.string.cancel_confirm), (d2, w2) -> {
+                    String reasonText = reason.getText().toString().trim();
+                    onConfirmed.accept(reasonText.isEmpty() ? null : reasonText);
                 })
                 .setNegativeButton(getString(android.R.string.cancel), null)
                 .show();
@@ -553,7 +514,7 @@ public final class MenuEditorActivity extends ComponentActivity {
         if (menu == null || menu.dates == null) return;
         for (MenuDate date : menu.dates) {
             Button chip = new Button(this);
-            java.time.LocalDate d = parseBakeDate(date.bakeDate);
+            LocalDate d = MenuDateUtils.parseLocalDate(date.bakeDate);
             chip.setText(d == null ? date.bakeDate : MenuDateUtils.dayChipLabel(d));
             chip.setSelected(selectedId != null && selectedId.equals(date.id));
             chip.setOnClickListener(v -> {
@@ -571,15 +532,6 @@ public final class MenuEditorActivity extends ComponentActivity {
     private String priceString(Integer cents) {
         if (cents == null) return "$—";
         return String.format(Locale.ROOT, "$%.2f", cents / 100.0);
-    }
-
-    private LocalDate parseBakeDate(String bakeDate) {
-        if (bakeDate == null || bakeDate.isEmpty()) return null;
-        try {
-            return LocalDate.parse(bakeDate);
-        } catch (DateTimeParseException e) {
-            return null;
-        }
     }
 
     private String formatTime(String utcInstant) {
@@ -616,18 +568,6 @@ public final class MenuEditorActivity extends ComponentActivity {
 
     private LocalTime parseTime(String text) {
         if (text == null || text.isEmpty()) throw new IllegalArgumentException("empty time");
-        return LocalTime.parse(text);
-    }
-
-    private LocalTime parseCloseTime(String text) {
-        // Accept "HH:mm" (today/Denver) or "yyyy-MM-dd HH:mm".
-        if (text.contains(" ")) {
-            String[] parts = text.split(" ", 2);
-            LocalDate d = LocalDate.parse(parts[0]);
-            LocalTime t = LocalTime.parse(parts[1]);
-            // Return the time portion; the date is the bake date context.
-            return t;
-        }
         return LocalTime.parse(text);
     }
 

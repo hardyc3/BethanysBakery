@@ -114,7 +114,7 @@ public class MenusFragment extends Fragment {
         TextView meta = new TextView(requireContext());
         String dates = menu.dates == null || menu.dates.isEmpty()
                 ? getString(R.string.no_dates)
-                : android.text.TextUtils.join(", ", menu.dates);
+                : TextUtils.join(", ", menu.dates);
         meta.setText(menu.status + "  ·  " + dates + "  ·  updated " + updatedAgo(menu.updatedAt));
         meta.setTextSize(13);
         meta.setTextColor(0xFF6B3F2A);
