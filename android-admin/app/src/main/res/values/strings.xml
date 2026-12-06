@@ -1,4 +1,104 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Bethany\'s Bakery Admin</string>
+
+    <!-- Overview -->
+    <string name="this_weeks_menu">This week\'s menu</string>
+    <string name="good_morning">Good morning, Bethany.</string>
+    <string name="good_week_rising">A good week is rising.</string>
+    <string name="subtitle_draft">Changes save as a draft.</string>
+    <string name="subtitle_published">Live \u2014 customers have been notified.</string>
+    <string name="edit_menu">Edit menu \u2192</string>
+    <string name="share_link">Share link \u2198</string>
+    <string name="share_menu">Share menu</string>
+    <string name="create_next_week">+ Create next week\'s menu</string>
+    <string name="no_menu_yet">No menu this week.</string>
+    <string name="live">Live</string>
+    <string name="status_draft">Draft</string>
+    <string name="status_live">Live</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="bake_days">Bake days</string>
+    <string name="no_dates">No dates</string>
+    <string name="unknown">unknown</string>
+    <string name="untitled_menu">Untitled menu</string>
+
+    <!-- Menus tab -->
+    <string name="menus_tab">Menus</string>
+    <string name="create_menu">Create menu</string>
+    <string name="filter_draft">Draft</string>
+    <string name="filter_published">Published</string>
+    <string name="filter_cancelled">Cancelled</string>
+    <string name="filter_all">All</string>
+    <string name="empty_menus">No menus yet. Create your first menu.</string>
+
+    <!-- Orders tab -->
+    <string name="orders_tab">Orders</string>
+    <string name="orders_placeholder">Orders coming in a later phase.</string>
+
+    <!-- Bottom nav -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_menus">Menus</string>
+    <string name="nav_orders">Orders</string>
+
+    <!-- Weekly editor -->
+    <string name="weekly_menu_editor">Weekly menu editor</string>
+    <string name="changes_save_as_draft">Changes save as a draft.</string>
+    <string name="add_a_baking_day">+ Add a baking day</string>
+    <string name="no_items_yet">No items yet for this day.</string>
+    <string name="untitled_item">Untitled item</string>
+    <string name="manage_more_items">Manage more items \u2192</string>
+    <string name="coming_soon_a4_a5">Full item/offering management comes in A4/A5.</string>
+    <string name="pickup_and_order_cutoff">Pickup &amp; order cutoff</string>
+    <string name="pickup_address_label">Pickup address:</string>
+    <string name="pickup_address_value">124 Maple Lane</string>
+    <string name="pickup_starts">Pickup starts</string>
+    <string name="pickup_ends">Pickup ends</string>
+    <string name="slot_length">Slot length (min)</string>
+    <string name="orders_per_slot">Orders per slot</string>
+    <string name="orders_close">Orders close</string>
+    <string name="apply_pickup">Apply pickup settings</string>
+    <string name="invalid_pickup_settings">Invalid pickup settings.</string>
+    <string name="select_a_day_first">Select a baking day first.</string>
+    <string name="past_date_not_allowed">Pick a future date.</string>
+    <string name="draft_saved">Draft saved.</string>
+    <string name="menu_published">Menu published \u2014 customers notified.</string>
+    <string name="menu_created">Draft menu created \u2014 add a baking day to begin.</string>
+    <string name="baking_day_added">Baking day added.</string>
+    <string name="baking_day_removed">Baking day removed.</string>
+    <string name="new_menu_default_title">Weekly menu</string>
+
+    <!-- Publish / notifications -->
+    <string name="keep_customers_in_loop">Keep your customers in the loop</string>
+    <string name="publishing_sends_alert">Publishing sends a new-menu alert to subscribers.</string>
+    <string name="notify_on">Notify customers on publish</string>
+    <string name="notify_off">Do not notify on publish</string>
+    <string name="notify_at">Notify at</string>
+    <string name="preview_recipients">Preview recipients</string>
+    <string name="recipients_will_be_notified">%d customers will be notified</string>
+    <string name="view_recipients">View recipients</string>
+    <string name="publish_changes">Publish changes</string>
+    <string name="publish_menu_title">Publish menu?</string>
+    <string name="publish_menu_body">Publishing makes this menu live%s and notifies subscribers.</string>
+    <string name="cancel_menu_title">Cancel menu?</string>
+    <string name="cancel_menu_body">Cancelling removes the menu and notifies affected customers. This cannot be undone.</string>
+    <string name="cancel_date_title">Cancel this baking day?</string>
+    <string name="cancel_date_body">Cancelling removes this baking day and notifies affected customers. This cannot be undone.</string>
+    <string name="cancel_menu">Cancel menu</string>
+    <string name="cancel_confirm">Confirm cancel</string>
+    <string name="cancel_reason_hint">Optional reason</string>
+    <string name="cancel_reason_required">A reason is optional.</string>
+
+    <!-- Sold out -->
+    <string name="sold_out_note">When all %d are ordered, this item is automatically marked sold out for %s.</string>
+    <string name="this_day">this day</string>
+
+    <!-- Recipient preview -->
+    <string name="recipients_preview_title">Recipients for %s</string>
+    <string name="recipients_as_of">As of %s</string>
+    <string name="recipients_total">Total: %d customers</string>
+    <string name="recipients_channels">Email: %d  ·  SMS: %d</string>
+    <string name="recipients_change_note">Recipient count is a point-in-time preview and may change before scheduled send.</string>
+    <string name="recipient_unknown">Customer</string>
+    <string name="recipient_no_channels">No channel</string>
+    <string name="recipients_none">No recipients in this preview page.</string>
 </resources>

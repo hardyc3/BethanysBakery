@@ -50,6 +50,7 @@ Let Bethany configure bake-date offerings (price, bake limit, reserved/available
 - At least one valid pickup window/slot assignment for orderable offerings.
 - Pickup/cutoff times valid for bake date in `America/Denver`; orders close before relevant pickup as required.
 - Slot length/orders-per-slot must translate to consistent capacities (no overbooking by configuration).
+- `orderCutoffAt` is server-derived as `startAt - 12 hours` (`America/Denver`); it is not a client-supplied `PickupWindowWrite` field.
 - Snapshot/customization rules per domain.
 
 ## API integration
@@ -80,7 +81,7 @@ Let Bethany configure bake-date offerings (price, bake limit, reserved/available
 
 ## Test plan
 
-- Unit: money/quantity math, availability (`limit - reserved`), slot-to-window derivation, timezone/DST.
+- Unit: money/quantity validation, server-authoritative availability display, slot-to-window derivation, timezone/DST.
 - MockWebServer: window/offering CRUD, conflicts/validation.
 - Instrumented View/security tests: editor fields, pickers, warnings, save/publish readiness.
 - Accessibility: numeric/time inputs, labels, error text.
@@ -114,3 +115,4 @@ Editor and detail screens support bake limits, availability counts, and pickup/c
 - Slot-level UX in design may require explicit API/domain support; track as contract change if needed.
 - A6 depends on accurate reserved/available and window/slot capacities for operations views.
 - Existing orders retain snapshots after edits.
+- A3 currently has a placeholder Manage action; replace it with A5 offering/window navigation and preserve server-provided `availableQuantity`.

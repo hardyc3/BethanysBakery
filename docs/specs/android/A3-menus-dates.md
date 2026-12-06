@@ -47,6 +47,7 @@ Let Bethany view/manage menus, edit the weekly menu (days, items summary, pickup
 - Pickup & order cutoff (per day as applicable):
   - "Pickup & order cutoff" section.
   - fields: Pickup starts, Pickup ends, Slot length, Orders per slot, Orders close (datetime, e.g. "Thu, Nov 19  ·  6:00 pm").
+    `Orders close` is read-only and derived by the server as each window's start minus 12 hours; the Android client must not add or accept a separate cutoff field.
   - pickup address display/context (e.g. "Pickup address · 124 Maple Lane").
   - times/slots must map to server pickup-window/capacity/cutoff model (`America/Denver`); align/update API/domain if slot-level fields are introduced.
 - Publish/notification:
@@ -66,6 +67,8 @@ Let Bethany view/manage menus, edit the weekly menu (days, items summary, pickup
 - Draft changes saved explicitly/clearly; published/live menu edits follow server constraints.
 - Publish requires server-valid dates/windows/offerings/assignments; show validation errors.
 - Adding/publishing/cancelling follow domain state machines and audit/notification rules.
+- Cancellation confirmations accept an optional reason; no reason is required for menu or menu-date cancellation.
+- Display server-provided `availableQuantity`; never recompute remaining quantity on the client.
 - Slot length/orders-per-slot UI must produce valid server pickup windows/capacities (or be backed by equivalent API fields).
 
 ## API integration
@@ -106,10 +109,10 @@ Let Bethany view/manage menus, edit the weekly menu (days, items summary, pickup
 
 ## Security checklist
 
-- [ ] Admin auth on requests.
-- [ ] Destructive actions confirmed.
-- [ ] No PII/secrets in logs.
-- [ ] Server source of truth for counts/status; no unsafe optimistic mutations.
+- [x] Admin auth on requests.
+- [x] Destructive actions confirmed.
+- [x] No PII/secrets in logs.
+- [x] Server source of truth for counts/status; no unsafe optimistic mutations.
 
 ## Quality gate
 
@@ -131,6 +134,7 @@ Overview and weekly menu editor match design and allow Bethany to manage menu da
 ## Handoff notes
 
 - A4/A5 own deep template/customization and per-offering/window assignment editing; keep "Manage" links and data consistent.
+- A3 currently uses a placeholder Manage action and omits photo thumbnails; A4/A5 must add navigation and photo display in the editor.
 - If slot length/orders-per-slot requires model/API changes, update `docs/domain-model.md` and `docs/api/openapi.yaml` with this phase/change set.
 - Share-link behavior depends on public web route availability.
 - Recipient preview UI comes from A7's shared panel; A3 only supplies `eventType`, `entityType`, and `entityId`. `MENU_PUBLISHED` uses entity `MENU`; `MENU_CANCELLED` accepts `MENU` or `MENU_DATE`. Counts are authoritative and point-in-time: show `customerCount`, `channelCounts`, `asOf`, and the note that recipients may change before a scheduled send. Never recompute the audience on the client.

@@ -144,3 +144,4 @@ Bethany can manage reusable items with photos, ingredients, allergens, and valid
 - A5 clones template data into an offering snapshot.
 - Template changes do not propagate to published offerings.
 - Keep allergen suggestion list configurable in one file.
+- A3 currently has a placeholder Manage action and no photo thumbnail; connect A4 templates to its item cards and show each offering photo.

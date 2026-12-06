@@ -1,16 +1,35 @@
 package com.bethanysbakery.admin.core.network;
 
+import com.bethanysbakery.admin.feature.config.PublicConfig;
+import com.bethanysbakery.admin.feature.menus.CancelMenuDateRequest;
+import com.bethanysbakery.admin.feature.menus.CancelMenuRequest;
+import com.bethanysbakery.admin.feature.menus.Menu;
+import com.bethanysbakery.admin.feature.menus.MenuDate;
+import com.bethanysbakery.admin.feature.menus.MenuDateWrite;
+import com.bethanysbakery.admin.feature.menus.MenuStatus;
+import com.bethanysbakery.admin.feature.menus.MenuSummary;
+import com.bethanysbakery.admin.feature.menus.MenuWrite;
+import com.bethanysbakery.admin.feature.menus.NotificationRecipientPreview;
+import com.bethanysbakery.admin.feature.menus.NotificationRecipientPreviewRequest;
+import com.bethanysbakery.admin.feature.menus.Offering;
+import com.bethanysbakery.admin.feature.menus.OfferingWrite;
+import com.bethanysbakery.admin.feature.menus.PickupWindow;
+import com.bethanysbakery.admin.feature.menus.PickupWindowWrite;
+import com.bethanysbakery.admin.feature.menus.PublishMenuRequest;
+
 import java.util.List;
 
 import retrofit2.Call;
 import retrofit2.http.DELETE;
 import retrofit2.http.GET;
 import retrofit2.http.POST;
+import retrofit2.http.PUT;
 import retrofit2.http.Path;
 import retrofit2.http.Body;
+import retrofit2.http.Query;
 
 /**
- * Admin API contract (docs/api/openapi.yaml: Admin Auth, Admin Devices, getAdminProfile).
+ * Admin API contract (docs/api/openapi.yaml: Admin Auth, Admin Devices, Admin Menus, Admin Notifications).
  * All calls require the device API key; bearer-authorised calls also send Authorization: Bearer.
  */
 public interface AdminApi {
@@ -34,4 +53,69 @@ public interface AdminApi {
 
     @GET("devices")
     Call<List<AdminDeviceSummary>> devices();
+
+    // --- Public config (pickup address, public menu URL, timezone) ---
+    @GET("config")
+    Call<PublicConfig> getPublicConfig();
+
+    // --- Admin Menus ---
+
+    @GET("menus")
+    Call<List<MenuSummary>> listMenus(@Query("status") MenuStatus status);
+
+    @POST("menus")
+    Call<Menu> createMenu(@Body MenuWrite menu);
+
+    @GET("menus/{menuId}")
+    Call<Menu> getMenu(@Path("menuId") String menuId);
+
+    @PUT("menus/{menuId}")
+    Call<Menu> updateMenu(@Path("menuId") String menuId, @Body MenuWrite menu);
+
+    @DELETE("menus/{menuId}")
+    Call<Void> deleteDraftMenu(@Path("menuId") String menuId);
+
+    @POST("menus/{menuId}/publish")
+    Call<Menu> publishMenu(@Path("menuId") String menuId, @Body PublishMenuRequest request);
+
+    @POST("menus/{menuId}/cancel")
+    Call<Menu> cancelMenu(@Path("menuId") String menuId, @Body CancelMenuRequest request);
+
+    @POST("menus/{menuId}/dates")
+    Call<MenuDate> addMenuDate(@Path("menuId") String menuId, @Body MenuDateWrite date);
+
+    @GET("menu-dates/{menuDateId}")
+    Call<MenuDate> getMenuDate(@Path("menuDateId") String menuDateId);
+
+    @PUT("menu-dates/{menuDateId}")
+    Call<MenuDate> updateMenuDate(@Path("menuDateId") String menuDateId, @Body MenuDateWrite date);
+
+    @DELETE("menu-dates/{menuDateId}")
+    Call<Void> deleteDraftMenuDate(@Path("menuDateId") String menuDateId);
+
+    @POST("menu-dates/{menuDateId}/cancel")
+    Call<MenuDate> cancelMenuDate(@Path("menuDateId") String menuDateId, @Body CancelMenuDateRequest request);
+
+    @POST("menu-dates/{menuDateId}/pickup-windows")
+    Call<PickupWindow> createPickupWindow(@Path("menuDateId") String menuDateId, @Body PickupWindowWrite window);
+
+    @PUT("pickup-windows/{windowId}")
+    Call<PickupWindow> updatePickupWindow(@Path("windowId") String windowId, @Body PickupWindowWrite window);
+
+    @DELETE("pickup-windows/{windowId}")
+    Call<Void> deletePickupWindow(@Path("windowId") String windowId);
+
+    @GET("menu-dates/{menuDateId}/offerings")
+    Call<List<Offering>> listOfferings(@Path("menuDateId") String menuDateId);
+
+    @POST("menu-dates/{menuDateId}/offerings")
+    Call<Offering> createOffering(@Path("menuDateId") String menuDateId, @Body OfferingWrite offering);
+
+    @PUT("offerings/{offeringId}")
+    Call<Offering> updateOffering(@Path("offeringId") String offeringId, @Body OfferingWrite offering);
+
+    // --- Admin Notifications ---
+
+    @POST("notifications/recipient-preview")
+    Call<NotificationRecipientPreview> previewNotificationRecipients(@Body NotificationRecipientPreviewRequest request);
 }

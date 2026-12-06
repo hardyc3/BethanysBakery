@@ -80,7 +80,7 @@ public final class LoginActivity extends ComponentActivity {
         viewModel.getState().observe(this, this::render);
         viewModel.getLoginSuccess().observe(this, success -> {
             if (Boolean.TRUE.equals(success)) {
-                startActivity(new Intent(this, com.bethanysbakery.admin.feature.home.HomeActivity.class)
+                startActivity(new Intent(this, com.bethanysbakery.admin.feature.menus.BakeryShellActivity.class)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK));
                 finish();
             }
