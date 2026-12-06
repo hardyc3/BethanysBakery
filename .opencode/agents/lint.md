@@ -1,5 +1,5 @@
 ---
-description: Lint changed code and report violations
+description: Enforce code quality standards and lint changed code
 mode: subagent
 permissions:
   - action: edit
@@ -18,6 +18,12 @@ Run every linter/formatter that applies to the changed scope:
 - Web: `pnpm lint`, `pnpm format:check`, and TypeScript typecheck.
 - Android: `./gradlew lint` plus Java/Views/XML static checks.
 - All tracks: scan changed files for secrets, TODO/FIXME left behind, and debug output.
+
+Enforce style consistently:
+
+- Treat repository formatter, linter, and editor configuration as authoritative. When they do not define a rule, compare changed code with nearby code in the same language.
+- Put `if`/`else` and loop bodies on separate lines with braces. Flag compressed one-line control flow, unless the language requires that syntax.
+- Report inconsistent naming, indentation, whitespace, or formatting in changed code, even when no automated check catches it.
 
 Rules:
 
