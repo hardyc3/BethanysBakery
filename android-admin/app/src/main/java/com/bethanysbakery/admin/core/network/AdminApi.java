@@ -1,6 +1,8 @@
 package com.bethanysbakery.admin.core.network;
 
 import com.bethanysbakery.admin.feature.config.PublicConfig;
+import com.bethanysbakery.admin.feature.catalog.ItemTemplate;
+import com.bethanysbakery.admin.feature.catalog.ItemTemplateWrite;
 import com.bethanysbakery.admin.feature.menus.CancelMenuDateRequest;
 import com.bethanysbakery.admin.feature.menus.CancelMenuRequest;
 import com.bethanysbakery.admin.feature.menus.Menu;
@@ -27,6 +29,9 @@ import retrofit2.http.PUT;
 import retrofit2.http.Path;
 import retrofit2.http.Body;
 import retrofit2.http.Query;
+import retrofit2.http.Multipart;
+import retrofit2.http.Part;
+import okhttp3.MultipartBody;
 
 /**
  * Admin API contract (docs/api/openapi.yaml: Admin Auth, Admin Devices, Admin Menus, Admin Notifications).
@@ -118,4 +123,30 @@ public interface AdminApi {
 
     @POST("notifications/recipient-preview")
     Call<NotificationRecipientPreview> previewNotificationRecipients(@Body NotificationRecipientPreviewRequest request);
+
+    // --- Admin Catalog ---
+
+    @GET("item-templates")
+    Call<List<ItemTemplate>> listItemTemplates(@Query("active") Boolean active);
+
+    @POST("item-templates")
+    Call<ItemTemplate> createItemTemplate(@Body ItemTemplateWrite template);
+
+    @GET("item-templates/{templateId}")
+    Call<ItemTemplate> getItemTemplate(@Path("templateId") String templateId);
+
+    @PUT("item-templates/{templateId}")
+    Call<ItemTemplate> replaceItemTemplate(@Path("templateId") String templateId,
+                                           @Body ItemTemplateWrite template);
+
+    @DELETE("item-templates/{templateId}")
+    Call<Void> deactivateItemTemplate(@Path("templateId") String templateId);
+
+    @Multipart
+    @POST("media")
+    Call<com.bethanysbakery.admin.feature.menus.Media> uploadMedia(
+            @Part MultipartBody.Part file);
+
+    @DELETE("media/{mediaId}")
+    Call<Void> deleteMedia(@Path("mediaId") String mediaId);
 }
