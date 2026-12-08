@@ -145,3 +145,9 @@ Bethany can manage reusable items with photos, ingredients, allergens, and valid
 - Template changes do not propagate to published offerings.
 - Keep allergen suggestion list configurable in one file.
 - A3 currently has a placeholder Manage action and no photo thumbnail; connect A4 templates to its item cards and show each offering photo.
+
+## Gap analysis
+
+| # | Severity | Gap | Evidence | Disposition |
+|---|---|---|---|---|
+| 1 | Medium | Activity-level create/edit, group/option reorder, deactivate confirmation, unsaved-back guard, and photo-picker result remain without instrumented coverage. | `CatalogRepositoryTest` covers API routes/errors; `CatalogViewModelInstrumentedTest` covers save, reorder payload, deactivate, and upload retry; `AllergenTagEditorInstrumentedTest` covers chip suggestions, deduplication, removal, and limits. | Deferred in this phase spec. Add focused `CatalogActivity` instrumentation before relying on end-to-end editor behavior. |

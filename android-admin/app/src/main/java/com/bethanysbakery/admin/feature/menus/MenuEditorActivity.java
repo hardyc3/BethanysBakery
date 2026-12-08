@@ -443,8 +443,8 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private void openManage() {
-        // Navigates to A4/A5 item/offering management (not implemented in this phase).
-        Toast.makeText(this, getString(R.string.coming_soon_a4_a5), Toast.LENGTH_SHORT).show();
+        startActivity(new Intent(this,
+                com.bethanysbakery.admin.feature.catalog.CatalogActivity.class));
     }
 
     private void openRecipientPreview() {
