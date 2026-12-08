@@ -36,6 +36,14 @@ public final class ItemTemplateValidator {
         if (allergens.size() > 20) {
             errors.add("At most 20 allergen tags are allowed");
         }
+        if (write.allergenTags != null) {
+            for (String tag : write.allergenTags) {
+                if (tag != null && tag.trim().length() > 60) {
+                    errors.add("Allergen tags must be at most 60 characters");
+                    break;
+                }
+            }
+        }
 
         if (write.customizationGroups.size() > 20) {
             errors.add("At most 20 customization groups are allowed");
@@ -46,6 +54,8 @@ public final class ItemTemplateValidator {
                     ? "Customization group" : group.name.trim();
             if (group.name == null || group.name.trim().isEmpty()) {
                 errors.add("Customization group name is required");
+            } else if (group.name.trim().length() > 80) {
+                errors.add("Customization group names must be at most 80 characters");
             }
             if (!"SINGLE".equalsIgnoreCase(group.selectionType)
                     && !"MULTI".equalsIgnoreCase(group.selectionType)) {
@@ -54,8 +64,19 @@ public final class ItemTemplateValidator {
             if (group.options.isEmpty()) {
                 errors.add(label + " must have at least one option");
             }
+            if (group.options.size() > 50) {
+                errors.add(label + " must have at most 50 options");
+            }
             if ("SINGLE".equalsIgnoreCase(group.selectionType) && group.maxSelections > 1) {
                 errors.add(label + " is single-select; max selections must be 1");
+            }
+            if ("SINGLE".equalsIgnoreCase(group.selectionType)) {
+                if (group.required && group.minSelections != 1) {
+                    errors.add(label + " is required; required single-select min selections must be 1");
+                }
+                if (!group.required && group.minSelections != 0) {
+                    errors.add(label + " is optional; optional single-select min selections must be 0");
+                }
             }
             if (group.minSelections > group.maxSelections) {
                 errors.add(label + " has min selections greater than max selections");
@@ -70,6 +91,8 @@ public final class ItemTemplateValidator {
                 if (option == null) continue;
                 if (option.name == null || option.name.trim().isEmpty()) {
                     errors.add(label + " has an option name is required");
+                } else if (option.name.trim().length() > 80) {
+                    errors.add(label + " has an option name longer than 80 characters");
                 }
                 if (option.name != null
                         && !names.add(option.name.trim().toLowerCase(Locale.ROOT))) {

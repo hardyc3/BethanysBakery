@@ -203,4 +203,10 @@ public final class CatalogViewModel extends ViewModel {
         set(new UiState(last.templates, null, false, null, false, null, null,
                 false, null, false, null));
     }
+
+    public void clearPhoto() {
+        set(new UiState(last.templates, last.editorTemplate, last.loading, last.error,
+                last.saving, last.saveError, last.saveMessage, true, null,
+                last.uploading, last.uploadError));
+    }
 }

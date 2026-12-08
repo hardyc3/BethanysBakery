@@ -1,13 +1,10 @@
 package com.bethanysbakery.admin.feature.catalog;
 
 import android.app.AlertDialog;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Bundle;
-import android.provider.MediaStore;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.View;
@@ -30,14 +27,12 @@ import androidx.annotation.WorkerThread;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.feature.catalog.CatalogViewModel.UiState;
-import com.bethanysbakery.admin.feature.menus.Media;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -47,6 +42,9 @@ import dagger.hilt.android.AndroidEntryPoint;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
 
 @AndroidEntryPoint
 public final class CatalogActivity extends ComponentActivity {
@@ -61,7 +59,7 @@ public final class CatalogActivity extends ComponentActivity {
     private EditText name;
     private EditText description;
     private EditText ingredients;
-    private EditText allergens;
+    private AllergenTagEditor allergenTags;
     private CheckBox active;
     private LinearLayout groups;
     private ImageView photo;
@@ -70,6 +68,7 @@ public final class CatalogActivity extends ComponentActivity {
 
     private String editingId;
     private boolean showEditor;
+    private boolean photoRemoved;
 
     private final ActivityResultLauncher<String> gallery =
             registerForActivityResult(new ActivityResultContracts.GetContent(),
@@ -159,6 +158,7 @@ public final class CatalogActivity extends ComponentActivity {
     private void openNewEditor() {
         showEditor = true;
         editingId = null;
+        photoRemoved = false;
         templateList.setVisibility(View.GONE);
         search.setVisibility(View.GONE);
         editor.setVisibility(View.VISIBLE);
@@ -169,6 +169,7 @@ public final class CatalogActivity extends ComponentActivity {
     private void closeEditor() {
         showEditor = false;
         editingId = null;
+        photoRemoved = false;
         editor.setVisibility(View.GONE);
         templateList.setVisibility(View.VISIBLE);
         search.setVisibility(View.VISIBLE);
@@ -180,6 +181,14 @@ public final class CatalogActivity extends ComponentActivity {
         editor.removeAllViews();
         editor.addView(text(template == null ? "New item template" : "Edit item template", 20, true));
 
+        buildPhotoControls(template);
+        buildItemFields(template);
+        buildCustomizationGroups(template);
+        addEditorActions(template);
+        watchItemFields();
+    }
+
+    private void buildPhotoControls(ItemTemplate template) {
         photo = new ImageView(this);
         photo.setAdjustViewBounds(true);
         photo.setMaxHeight(600);
@@ -187,7 +196,7 @@ public final class CatalogActivity extends ComponentActivity {
         editor.addView(photo);
         if (template != null && template.photo != null) {
             photo.setTag(template.photo.url);
-            photo.setImageURI(Uri.parse(template.photo.url));
+            loadRemotePhoto(photo, template.photo.url);
         }
 
         Button choose = new Button(this);
@@ -199,6 +208,16 @@ public final class CatalogActivity extends ComponentActivity {
         cameraButton.setOnClickListener(v -> camera.launch(null));
         editor.addView(cameraButton);
 
+        Button removePhoto = new Button(this);
+        removePhoto.setText("Remove photo");
+        removePhoto.setOnClickListener(v -> {
+            photoRemoved = true;
+            photo.setTag(null);
+            photo.setImageDrawable(null);
+            viewModel.clearPhoto();
+        });
+        editor.addView(removePhoto);
+
         retryUpload = new Button(this);
         retryUpload.setText("Retry photo upload");
         retryUpload.setVisibility(View.GONE);
@@ -208,30 +227,34 @@ public final class CatalogActivity extends ComponentActivity {
             if (pending instanceof PendingPhoto) upload((PendingPhoto) pending);
         });
         editor.addView(retryUpload);
+    }
 
+    private void buildItemFields(ItemTemplate template) {
         name = edit("Name");
         description = edit("Description");
         ingredients = edit("Ingredients");
-        allergens = edit("Allergens (comma separated)");
+        allergenTags = new AllergenTagEditor(this, () -> viewModel.markUnsaved(true));
         active = new CheckBox(this);
         active.setText("Active");
         active.setChecked(template == null || template.active);
-        active.setOnCheckedChangeListener((button, checked) -> viewModel.markUnsaved(true));
 
         if (template != null) {
             name.setText(template.name);
             description.setText(template.description);
             ingredients.setText(template.ingredientsText);
-            allergens.setText(String.join(", ", template.allergenTags));
+            allergenTags.setAllergenTags(template.allergenTags);
             active.setChecked(template.active);
         }
+        active.setOnCheckedChangeListener((button, checked) -> viewModel.markUnsaved(true));
 
         editor.addView(name);
         editor.addView(description);
         editor.addView(ingredients);
-        editor.addView(allergens);
+        editor.addView(allergenTags);
         editor.addView(active);
+    }
 
+    private void buildCustomizationGroups(ItemTemplate template) {
         TextView groupsTitle = text("Customization groups", 16, true);
         editor.addView(groupsTitle);
         groups = new LinearLayout(this);
@@ -251,7 +274,9 @@ public final class CatalogActivity extends ComponentActivity {
             viewModel.markUnsaved(true);
         });
         editor.addView(addGroup);
+    }
 
+    private void addEditorActions(ItemTemplate template) {
         Button save = new Button(this);
         save.setText(template == null ? "Save item" : "Replace item");
         save.setOnClickListener(v -> saveTemplate());
@@ -264,7 +289,9 @@ public final class CatalogActivity extends ComponentActivity {
             deactivate.setOnClickListener(v -> confirmDeactivate(template.id));
             editor.addView(deactivate);
         }
+    }
 
+    private void watchItemFields() {
         TextWatcher unsaved = new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
             @Override public void onTextChanged(CharSequence s, int start, int before, int count) {
@@ -275,7 +302,6 @@ public final class CatalogActivity extends ComponentActivity {
         name.addTextChangedListener(unsaved);
         description.addTextChangedListener(unsaved);
         ingredients.addTextChangedListener(unsaved);
-        allergens.addTextChangedListener(unsaved);
     }
 
     private void addGroup(CustomizationGroup source) {
@@ -410,12 +436,15 @@ public final class CatalogActivity extends ComponentActivity {
 
         String photoId = null;
         UiState latest = viewModel.getLastState();
-        if (latest != null && latest.uploadedMedia != null) photoId = latest.uploadedMedia.id;
-        else if (existing != null && existing.photo != null) photoId = existing.photo.id;
+        if (!photoRemoved && latest != null && latest.uploadedMedia != null) {
+            photoId = latest.uploadedMedia.id;
+        } else if (!photoRemoved && existing != null && existing.photo != null) {
+            photoId = existing.photo.id;
+        }
 
         List<CustomizationGroupWrite> writes = collectGroups();
-        Set<String> normalizedAllergens = ItemTemplateValidator.normalizeAllergens(
-                parseCsv(allergens.getText().toString()));
+        Set<String> normalizedAllergens =
+                ItemTemplateValidator.normalizeAllergens(allergenTags.getAllergenTags());
         ItemTemplateWrite write = new ItemTemplateWrite(
                 name.getText().toString().trim(),
                 description.getText().toString(),
@@ -430,30 +459,39 @@ public final class CatalogActivity extends ComponentActivity {
     private List<CustomizationGroupWrite> collectGroups() {
         List<CustomizationGroupWrite> result = new ArrayList<>();
         for (int i = 0; i < groups.getChildCount(); i++) {
-            LinearLayout card = (LinearLayout) groups.getChildAt(i);
-            EditText groupName = (EditText) card.getChildAt(0);
-            CheckBox required = (CheckBox) card.getChildAt(1);
-            EditText selection = (EditText) card.getChildAt(2);
-            EditText min = (EditText) card.getChildAt(3);
-            EditText max = (EditText) card.getChildAt(4);
-            LinearLayout optionsContainer = (LinearLayout) card.getChildAt(5);
-            List<CustomizationOptionWrite> options = new ArrayList<>();
-            for (int j = 0; j < optionsContainer.getChildCount(); j++) {
-                LinearLayout row = (LinearLayout) optionsContainer.getChildAt(j);
-                EditText optionName = (EditText) row.getChildAt(0);
-                EditText delta = (EditText) row.getChildAt(1);
-                CheckBox available = (CheckBox) row.getChildAt(2);
-                int cents = parseInt(delta.getText().toString());
-                options.add(new CustomizationOptionWrite(null, optionName.getText().toString().trim(),
-                        cents, available.isChecked(), j));
-            }
-            result.add(new CustomizationGroupWrite(
-                    null, groupName.getText().toString().trim(),
-                    selection.getText().toString().trim().toUpperCase(Locale.ROOT),
-                    required.isChecked(), parseInt(min.getText().toString()),
-                    parseInt(max.getText().toString()), i, options));
+            LinearLayout groupCard = (LinearLayout) groups.getChildAt(i);
+            result.add(collectGroup(groupCard, i));
         }
         return result;
+    }
+
+    private CustomizationGroupWrite collectGroup(LinearLayout groupCard, int position) {
+        EditText groupName = (EditText) groupCard.getChildAt(0);
+        CheckBox required = (CheckBox) groupCard.getChildAt(1);
+        EditText selection = (EditText) groupCard.getChildAt(2);
+        EditText min = (EditText) groupCard.getChildAt(3);
+        EditText max = (EditText) groupCard.getChildAt(4);
+        LinearLayout optionsContainer = (LinearLayout) groupCard.getChildAt(5);
+        List<CustomizationOptionWrite> options = collectOptions(optionsContainer);
+        return new CustomizationGroupWrite(
+                null, groupName.getText().toString().trim(),
+                selection.getText().toString().trim().toUpperCase(Locale.ROOT),
+                required.isChecked(), parseInt(min.getText().toString()),
+                parseInt(max.getText().toString()), position, options);
+    }
+
+    private List<CustomizationOptionWrite> collectOptions(LinearLayout optionsContainer) {
+        List<CustomizationOptionWrite> options = new ArrayList<>();
+        for (int i = 0; i < optionsContainer.getChildCount(); i++) {
+            LinearLayout optionRow = (LinearLayout) optionsContainer.getChildAt(i);
+            EditText optionName = (EditText) optionRow.getChildAt(0);
+            EditText delta = (EditText) optionRow.getChildAt(1);
+            CheckBox available = (CheckBox) optionRow.getChildAt(2);
+            int cents = parseInt(delta.getText().toString());
+            options.add(new CustomizationOptionWrite(null, optionName.getText().toString().trim(),
+                    cents, available.isChecked(), i));
+        }
+        return options;
     }
 
     private int parseInt(String value) {
@@ -462,14 +500,6 @@ public final class CatalogActivity extends ComponentActivity {
         } catch (Exception ignored) {
             return Integer.MIN_VALUE;
         }
-    }
-
-    private List<String> parseCsv(String value) {
-        List<String> tags = new ArrayList<>();
-        for (String tag : value.split(",")) {
-            if (!tag.trim().isEmpty()) tags.add(tag.trim());
-        }
-        return tags;
     }
 
     private void markUnsavedOnChange(EditText field) {
@@ -492,6 +522,22 @@ public final class CatalogActivity extends ComponentActivity {
     }
 
     private void render(UiState state) {
+        renderStatus(state);
+        if (saveButton != null) saveButton.setEnabled(!state.saving && !state.uploading);
+
+        if (!showEditor) renderList(state.templates);
+        if (showEditor && state.editorTemplate != null && name == null) {
+            editingId = state.editorTemplate.id;
+            buildEditor(state.editorTemplate);
+        }
+        if (retryUpload != null) retryUpload.setVisibility(state.uploadError == null ? View.GONE : View.VISIBLE);
+        if (state.uploadedMedia != null && photo != null) {
+            photo.setTag(state.uploadedMedia.url);
+            loadRemotePhoto(photo, state.uploadedMedia.url);
+        }
+    }
+
+    private void renderStatus(UiState state) {
         if (state.error != null) status.setText(state.error.getTitle());
         else if (state.saveError != null) {
             StringBuilder message = new StringBuilder(state.saveError.getTitle());
@@ -507,18 +553,6 @@ public final class CatalogActivity extends ComponentActivity {
         }
         else if (state.uploadError != null) status.setText("Upload failed: " + state.uploadError.getTitle());
         else status.setText(state.saveMessage == null ? "" : state.saveMessage);
-        if (saveButton != null) saveButton.setEnabled(!state.saving && !state.uploading);
-
-        if (!showEditor) renderList(state.templates);
-        if (showEditor && state.editorTemplate != null && name == null) {
-            editingId = state.editorTemplate.id;
-            buildEditor(state.editorTemplate);
-        }
-        if (retryUpload != null) retryUpload.setVisibility(state.uploadError == null ? View.GONE : View.VISIBLE);
-        if (state.uploadedMedia != null && photo != null) {
-            photo.setTag(state.uploadedMedia.url);
-            photo.setImageURI(Uri.parse(state.uploadedMedia.url));
-        }
     }
 
     private void renderList(List<ItemTemplate> templates) {
@@ -535,34 +569,42 @@ public final class CatalogActivity extends ComponentActivity {
         templateList.removeAllViews();
         String needle = query.toLowerCase(Locale.ROOT);
         for (ItemTemplate template : templates) {
-            if (!template.name.toLowerCase(Locale.ROOT).contains(needle)) continue;
-            if ("ACTIVE".equals(activeFilter) && !template.active) continue;
-            if ("INACTIVE".equals(activeFilter) && template.active) continue;
-            LinearLayout card = new LinearLayout(this);
-            card.setOrientation(LinearLayout.VERTICAL);
-            card.setPadding(16, 16, 16, 16);
-            if (template.photo != null) {
-                ImageView thumb = new ImageView(this);
-                thumb.setAdjustViewBounds(true);
-                thumb.setMaxHeight(300);
-                thumb.setContentDescription(template.name + " photo");
-                thumb.setImageURI(Uri.parse(template.photo.url));
-                card.addView(thumb);
-            }
-            card.addView(text(template.name, 16, true));
-            card.addView(text((template.active ? "Active" : "Inactive")
-                    + " · " + template.allergenTags.size() + " allergens"
-                    + " · " + template.customizationGroups.size() + " groups", 13, false));
-            card.setClickable(true);
-            card.setFocusable(true);
-            card.setOnClickListener(v -> openTemplate(template.id));
-            templateList.addView(card);
+            if (matchesFilter(template, needle)) templateList.addView(createTemplateCard(template));
         }
+    }
+
+    private boolean matchesFilter(ItemTemplate template, String needle) {
+        if (!template.name.toLowerCase(Locale.ROOT).contains(needle)) return false;
+        if ("ACTIVE".equals(activeFilter) && !template.active) return false;
+        return !"INACTIVE".equals(activeFilter) || !template.active;
+    }
+
+    private LinearLayout createTemplateCard(ItemTemplate template) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(16, 16, 16, 16);
+        if (template.photo != null) {
+            ImageView thumb = new ImageView(this);
+            thumb.setAdjustViewBounds(true);
+            thumb.setMaxHeight(300);
+            thumb.setContentDescription(template.name + " photo");
+            loadRemotePhoto(thumb, template.photo.url);
+            card.addView(thumb);
+        }
+        card.addView(text(template.name, 16, true));
+        card.addView(text((template.active ? "Active" : "Inactive")
+                + " · " + template.allergenTags.size() + " allergens"
+                + " · " + template.customizationGroups.size() + " groups", 13, false));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> openTemplate(template.id));
+        return card;
     }
 
     private void openTemplate(String id) {
         showEditor = true;
         editingId = id;
+        photoRemoved = false;
         templateList.setVisibility(View.GONE);
         search.setVisibility(View.GONE);
         editor.setVisibility(View.VISIBLE);
@@ -579,10 +621,23 @@ public final class CatalogActivity extends ComponentActivity {
             return;
         }
         java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            try (InputStream input = getContentResolver().openInputStream(uri)) {
-                Bitmap bitmap = BitmapFactory.decodeStream(input);
-                PendingPhoto pending = compress(bitmap);
-                runOnUiThread(() -> upload(pending));
+            try (InputStream boundsInput = getContentResolver().openInputStream(uri)) {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                BitmapFactory.decodeStream(boundsInput, null, bounds);
+                int inSampleSize = 1;
+                while (bounds.outWidth / inSampleSize > 3200
+                        || bounds.outHeight / inSampleSize > 3200) {
+                    inSampleSize *= 2;
+                }
+                BitmapFactory.Options decode = new BitmapFactory.Options();
+                decode.inSampleSize = inSampleSize;
+                try (InputStream input = getContentResolver().openInputStream(uri)) {
+                    Bitmap bitmap = BitmapFactory.decodeStream(input, null, decode);
+                    if (bitmap == null) throw new IllegalArgumentException("Unsupported or damaged image");
+                    PendingPhoto pending = compress(bitmap);
+                    runOnUiThread(() -> upload(pending));
+                }
             } catch (Exception e) {
                 runOnUiThread(() -> Toast.makeText(this,
                         "Could not read photo: " + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -635,12 +690,32 @@ public final class CatalogActivity extends ComponentActivity {
 
     @UiThread
     private void upload(PendingPhoto pending) {
+        photoRemoved = false;
         photo.setTag(pending);
         RequestBody body = RequestBody.create(pending.file,
                 MediaType.parse("image/jpeg"));
         MultipartBody.Part part = MultipartBody.Part.createFormData("file",
                 pending.file.getName(), body);
         viewModel.upload(part);
+    }
+
+    private void loadRemotePhoto(ImageView target, String url) {
+        if (url == null || url.trim().isEmpty()) return;
+        target.setTag(url);
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            try {
+                Request request = new Request.Builder().url(url).get().build();
+                try (Response response = new OkHttpClient().newCall(request).execute()) {
+                    if (!response.isSuccessful() || response.body() == null) return;
+                    byte[] bytes = response.body().bytes();
+                    Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+                    runOnUiThread(() -> {
+                        if (url.equals(target.getTag())) target.setImageBitmap(bitmap);
+                    });
+                }
+            } catch (Exception ignored) {
+            }
+        });
     }
 
     private EditText edit(String hint) {

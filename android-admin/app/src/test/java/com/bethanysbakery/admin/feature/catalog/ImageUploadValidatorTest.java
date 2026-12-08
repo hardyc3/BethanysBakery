@@ -10,13 +10,20 @@ class ImageUploadValidatorTest {
     void rejectsGifSvgAndOversizeFiles() {
         assertFalse(ImageUploadValidator.isSupportedMimeType("image/gif"));
         assertFalse(ImageUploadValidator.isSupportedMimeType("image/svg+xml"));
+        assertFalse(ImageUploadValidator.isSupportedMimeType("application/octet-stream"));
+        assertFalse(ImageUploadValidator.isSupportedMimeType(null));
         assertFalse(ImageUploadValidator.isAcceptableSize(10L * 1024 * 1024 + 1));
+        assertFalse(ImageUploadValidator.isAcceptableSize(-1));
     }
 
     @Test
-    void acceptsPngJpegAndAtLimit() {
+    void acceptsSupportedMimeTypesAndFileSizeBoundaries() {
         assertTrue(ImageUploadValidator.isSupportedMimeType("image/png"));
         assertTrue(ImageUploadValidator.isSupportedMimeType("image/jpeg"));
+        assertTrue(ImageUploadValidator.isSupportedMimeType("image/webp"));
+        assertTrue(ImageUploadValidator.isSupportedMimeType("IMAGE/WEBP"));
+        assertTrue(ImageUploadValidator.isAcceptableSize(0));
+        assertTrue(ImageUploadValidator.isAcceptableSize(10L * 1024 * 1024 - 1));
         assertTrue(ImageUploadValidator.isAcceptableSize(10L * 1024 * 1024));
     }
 }
