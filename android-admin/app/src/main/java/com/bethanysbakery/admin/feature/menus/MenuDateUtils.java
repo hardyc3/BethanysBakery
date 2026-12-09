@@ -52,8 +52,9 @@ public final class MenuDateUtils {
     public static String orderCutoffAt(String pickupStartAt) {
         if (pickupStartAt == null) return null;
         try {
-            return ZonedDateTime.parse(pickupStartAt).toInstant()
-                    .minus(12, ChronoUnit.HOURS).toString();
+            ZonedDateTime pickup = ZonedDateTime.parse(pickupStartAt)
+                    .withZoneSameInstant(DENVER);
+            return pickup.toLocalDateTime().minusHours(12).atZone(DENVER).toInstant().toString();
         } catch (DateTimeParseException e) {
             return null;
         }

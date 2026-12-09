@@ -460,14 +460,12 @@ public final class MenuEditorActivity extends ComponentActivity {
                 return;
             }
             EditorUiState state = viewModel.getState().getValue();
+            Integer reservedReduction = null;
             if (state != null && state.selectedDate != null) {
                 for (PickupWindow window : state.selectedDate.pickupWindows) {
                     int reserved = window.reservedOrders == null ? 0 : window.reservedOrders;
                     if (reserved > 0 && perSlot < reserved) {
-                        Toast.makeText(this,
-                                "Warning: capacity reduction is below " + reserved
-                                        + " reserved orders.",
-                                Toast.LENGTH_LONG).show();
+                        reservedReduction = reserved;
                         break;
                     }
                 }
@@ -476,8 +474,20 @@ public final class MenuEditorActivity extends ComponentActivity {
                     && state.selectedDate.pickupWindows.size() > windows.size()) {
                 new AlertDialog.Builder(this)
                         .setTitle("Remove pickup windows?")
-                        .setMessage("Applying these settings will remove excess pickup windows.")
+                        .setMessage(reservedReduction == null
+                                ? "Applying these settings will remove excess pickup windows."
+                                : "Capacity will fall below " + reservedReduction
+                                + " reserved orders. Excess pickup windows will also be removed.")
                         .setPositiveButton("Apply",
+                                (dialog, which) -> viewModel.savePickupWindows(windows))
+                        .setNegativeButton("Keep current", null)
+                        .show();
+            } else if (reservedReduction != null) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Reduce below reserved capacity?")
+                        .setMessage("Capacity will fall below " + reservedReduction
+                                + " reserved orders. Server capacity will remain at the reserved amount.")
+                        .setPositiveButton("Reduce",
                                 (dialog, which) -> viewModel.savePickupWindows(windows))
                         .setNegativeButton("Keep current", null)
                         .show();
