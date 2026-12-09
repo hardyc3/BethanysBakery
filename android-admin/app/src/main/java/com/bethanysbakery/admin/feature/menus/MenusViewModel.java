@@ -49,6 +49,7 @@ public final class MenusViewModel extends ViewModel {
     private final MenuRepository repository;
     private final Executor background;
     private final UiPoster ui;
+    private MenuStatus filter = MenuStatus.DRAFT;
     private static final UiState INITIAL_STATE = new UiState(java.util.Collections.emptyList(),
             false, null, MenuStatus.DRAFT);
     private final MutableLiveData<UiState> state = new MutableLiveData<>(INITIAL_STATE);
@@ -87,22 +88,24 @@ public final class MenusViewModel extends ViewModel {
     }
 
     public void setFilter(MenuStatus filter) {
+        this.filter = filter;
         setState(new UiState(state.getValue().menus, false, null, filter));
         loadMenus();
     }
 
     public void loadMenus() {
-        MenuStatus filter = state.getValue().filter;
-        setState(new UiState(state.getValue().menus, true, null, filter));
+        MenuStatus currentFilter = filter;
+        setState(new UiState(state.getValue().menus, true, null, currentFilter));
         background.execute(() -> {
-            ApiCallResult<List<MenuSummary>> result = repository.listMenus(filter);
+            ApiCallResult<List<MenuSummary>> result = repository.listMenus(currentFilter);
             ui.post(() -> {
                 if (result instanceof ApiCallResult.Success) {
                     setState(new UiState(((ApiCallResult.Success<List<MenuSummary>>) result)
-                                    .getValue(), false, null, filter));
+                                    .getValue(), false, null, currentFilter));
                 } else {
                     setState(new UiState(state.getValue().menus, false,
-                            ((ApiCallResult.Failure<List<MenuSummary>>) result).getError(), filter));
+                            ((ApiCallResult.Failure<List<MenuSummary>>) result).getError(),
+                            currentFilter));
                 }
             });
         });

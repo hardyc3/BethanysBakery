@@ -60,7 +60,7 @@ public class PairedDeviceStoreInstrumentedTest {
         PairedDevice loaded = store.load();
         assertNotNull(loaded);
         assertEquals(paired, loaded);
-        File prefs = new File(context.getFilesDir(), "shared_prefs/paired_device.xml");
+        File prefs = new File(context.getDataDir(), "shared_prefs/paired_device.xml");
         // SharedPreferences.apply() writes the file asynchronously.
         for (int attempt = 0; attempt < 100 && !prefs.exists(); attempt++) {
             Thread.sleep(20);

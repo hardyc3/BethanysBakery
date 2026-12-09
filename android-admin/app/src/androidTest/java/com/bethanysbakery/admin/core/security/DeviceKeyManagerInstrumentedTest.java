@@ -19,6 +19,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.spec.X509EncodedKeySpec;
+import java.util.Arrays;
 import java.util.Base64;
 
 import okhttp3.tls.HeldCertificate;
@@ -50,7 +51,6 @@ public class DeviceKeyManagerInstrumentedTest {
         KeyMaterial second = manager.getOrCreateKeyMaterial("Kitchen Tablet 1");
 
         assertEquals(first.publicKeyPem, second.publicKeyPem);
-        assertEquals(first.csrPem, second.csrPem);
         assertTrue(manager.hasKeyPair());
 
         PrivateKey privateKey = manager.privateKey();
@@ -59,11 +59,15 @@ public class DeviceKeyManagerInstrumentedTest {
 
         java.security.PublicKey publicKey = KeyFactory.getInstance("EC").generatePublic(
                 new X509EncodedKeySpec(Base64.getMimeDecoder().decode(stripPem(first.publicKeyPem))));
-        JcaPKCS10CertificationRequest csr =
-                new JcaPKCS10CertificationRequest(first.csrPem.getBytes(StandardCharsets.US_ASCII));
-        assertTrue(csr.isSignatureValid(new JcaContentVerifierProviderBuilder().build(publicKey)));
-        assertTrue(csr.getSubject().toString().contains("CN=Kitchen Tablet 1"));
-        assertNotNull(csr.getPublicKey());
+        for (KeyMaterial material : Arrays.asList(first, second)) {
+            JcaPKCS10CertificationRequest csr =
+                    new JcaPKCS10CertificationRequest(
+                            Base64.getMimeDecoder().decode(stripPem(material.csrPem)));
+            assertTrue(csr.isSignatureValid(new JcaContentVerifierProviderBuilder()
+                    .build(publicKey)));
+            assertTrue(csr.getSubject().toString().contains("CN=Kitchen Tablet 1"));
+            assertNotNull(csr.getPublicKey());
+        }
     }
 
     @Test

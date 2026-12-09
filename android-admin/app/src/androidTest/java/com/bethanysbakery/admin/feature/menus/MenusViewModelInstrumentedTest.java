@@ -86,12 +86,13 @@ public class MenusViewModelInstrumentedTest {
         enqueue(500, "{\"title\":\"Internal error\",\"status\":500,\"code\":\"INTERNAL_ERROR\"}");
 
         viewModel.setFilter(MenuStatus.PUBLISHED);
-        viewModel.loadMenus();
 
         MenusViewModel.UiState state = viewModel.getLastState();
         assertNotNull(state);
         assertNotNull(state.error);
         assertEquals("INTERNAL_ERROR", state.error.getCode());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/menus?status=PUBLISHED", request.getTarget());
     }
 
     /* ---------- helpers ---------- */

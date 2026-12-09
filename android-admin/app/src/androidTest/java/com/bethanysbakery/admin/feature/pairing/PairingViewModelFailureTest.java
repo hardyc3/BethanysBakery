@@ -46,6 +46,7 @@ public class PairingViewModelFailureTest {
 
     @Test
     public void failedPairingClearsAllCredentialsAndShowsActionableError() {
+        runOnMainSync(() -> {
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         secrets = new EncryptedFileStore(context, TEST_NAMESPACE);
         keys = new DeviceKeyManager(secrets);
@@ -99,10 +100,12 @@ public class PairingViewModelFailureTest {
         assertNull(secrets.read("client_cert_chain.pem"));
         assertFalse(keys.hasKeyPair());
         assertNull(apiKey.getApiKey());
+        });
     }
 
     @Test
     public void incompleteSuccessClearsAllCredentialsAndShowsRetry() {
+        runOnMainSync(() -> {
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         secrets = new EncryptedFileStore(context, TEST_NAMESPACE);
         keys = new DeviceKeyManager(secrets);
@@ -149,10 +152,12 @@ public class PairingViewModelFailureTest {
         assertNull(secrets.read("client_cert_chain.pem"));
         assertFalse(keys.hasKeyPair());
         assertNull(apiKey.getApiKey());
+        });
     }
 
     @Test
-    public void failedPairingShowsErrorEvenWhenSecretDeleteFails() throws Exception {
+    public void failedPairingShowsErrorEvenWhenSecretDeleteFails() {
+        runOnMainSync(() -> {
         android.content.Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
         secrets = new EncryptedFileStore(context, TEST_NAMESPACE);
         keys = new DeviceKeyManager(secrets);
@@ -179,7 +184,11 @@ public class PairingViewModelFailureTest {
         File blocked = new File(context.getFilesDir(), "encrypted_" + TEST_NAMESPACE + "/blocked");
         assertTrue(blocked.mkdirs());
         File child = new File(blocked, "child");
-        assertTrue(child.createNewFile());
+        try {
+            assertTrue(child.createNewFile());
+        } catch (java.io.IOException e) {
+            throw new AssertionError(e);
+        }
 
         try {
             PairingViewModel viewModel = new PairingViewModel(
@@ -199,6 +208,11 @@ public class PairingViewModelFailureTest {
             assertTrue(blocked.delete());
             secrets.deleteAll();
         }
+        });
+    }
+
+    private static void runOnMainSync(Runnable work) {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(work);
     }
 
     private static String qrPayload(AdminBuildConfig config) {
