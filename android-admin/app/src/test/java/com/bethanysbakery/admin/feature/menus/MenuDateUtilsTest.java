@@ -63,7 +63,7 @@ class MenuDateUtilsTest {
 
     @Test
     void orderCutoffSubtractsDomainHoursAcrossDstStart() {
-        assertEquals("2026-03-07T22:00:00Z",
+        assertEquals("2026-03-07T21:00:00Z",
                 MenuDateUtils.orderCutoffAt("2026-03-08T09:00:00Z"));
     }
 

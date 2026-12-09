@@ -37,7 +37,7 @@ public final class Offering {
     @SerializedName("windowIds")
     public final List<String> windowIds;
     @SerializedName("customizationGroups")
-    public final List<Object> customizationGroups;
+    public final List<OfferingOptionGroup> customizationGroups;
     @SerializedName("version")
     public final Integer version;
 
@@ -45,7 +45,8 @@ public final class Offering {
                     String description, Media photo, String ingredientsText,
                     List<String> allergenTags, Integer priceCents, Integer quantityLimit,
                     Integer reservedCount, Integer availableQuantity, Integer maxPerCustomer,
-                    String status, List<String> windowIds, List<Object> customizationGroups,
+                    String status, List<String> windowIds,
+                    List<OfferingOptionGroup> customizationGroups,
                     Integer version) {
         this.id = id;
         this.menuDateId = menuDateId;

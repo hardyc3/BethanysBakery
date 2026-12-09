@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel;
 
 import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
+import com.bethanysbakery.admin.feature.config.PublicConfig;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -125,12 +126,13 @@ public final class MenuEditorViewModel extends ViewModel {
             false, null);
 
     private final MutableLiveData<EditorUiState> state = new MutableLiveData<>(INITIAL_STATE);
+    private final MutableLiveData<ApiCallResult<PublicConfig>> publicConfig = new MutableLiveData<>();
     private EditorUiState lastState = INITIAL_STATE;
+    private ApiCallResult<PublicConfig> lastPublicConfig;
 
     @Inject
-    public MenuEditorViewModel(MenuRepository repository) {
-        this(repository, java.util.concurrent.Executors.newSingleThreadExecutor(),
-                UiPoster.main());
+    public MenuEditorViewModel(MenuRepository repository, Executor background) {
+        this(repository, background, UiPoster.main());
     }
 
     public MenuEditorViewModel(MenuRepository repository, Executor background, UiPoster ui) {
@@ -142,6 +144,28 @@ public final class MenuEditorViewModel extends ViewModel {
     @NonNull
     public LiveData<EditorUiState> getState() {
         return state;
+    }
+
+    public LiveData<ApiCallResult<PublicConfig>> getPublicConfigState() {
+        return publicConfig;
+    }
+
+    public ApiCallResult<PublicConfig> getLastPublicConfig() {
+        return lastPublicConfig;
+    }
+
+    public void loadPublicConfig() {
+        background.execute(() -> {
+            ApiCallResult<PublicConfig> result = repository.getPublicConfig();
+            ui.post(() -> {
+                lastPublicConfig = result;
+                try {
+                    publicConfig.postValue(result);
+                } catch (Throwable ignored) {
+                    // Plain JVM unit tests may not provide a main looper.
+                }
+            });
+        });
     }
 
     public boolean isNotificationEnabled() {
@@ -177,6 +201,10 @@ public final class MenuEditorViewModel extends ViewModel {
                 }
             });
         });
+    }
+
+    public void reloadCurrentMenu() {
+        if (menu != null && menu.id != null) loadMenu(menu.id);
     }
 
     /** Start a brand-new draft menu with the given title. */
@@ -324,6 +352,10 @@ public final class MenuEditorViewModel extends ViewModel {
             }
         }
         if (existing == null) return;
+        if (hasReservedOrders(existing) || isWindowAssigned(date, windowId)) {
+            setWindowRemovalError();
+            return;
+        }
         setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
                 notificationEnabled, notifyAt, false, null, null, false, null, false,
                 null));
@@ -348,6 +380,10 @@ public final class MenuEditorViewModel extends ViewModel {
         MenuDate date = selectedDate();
         if (date == null || menu == null || !menu.isDraft()
                 || desiredWindows == null || desiredWindows.isEmpty()) return;
+        if (hasBlockedWindowRemoval(date, desiredWindows.size())) {
+            setWindowRemovalError();
+            return;
+        }
         Menu menuAtStart = menu;
         String menuId = menu.id;
         String menuDateId = date.id;
@@ -373,6 +409,34 @@ public final class MenuEditorViewModel extends ViewModel {
             }
             ui.post(() -> applyWindows(menuDateId, reconciliation.saved));
         });
+    }
+
+    private boolean hasBlockedWindowRemoval(MenuDate date, int desiredCount) {
+        List<PickupWindow> windows = date.pickupWindows;
+        for (int i = desiredCount; i < windows.size(); i++) {
+            PickupWindow window = windows.get(i);
+            if (hasReservedOrders(window) || isWindowAssigned(date, window.id)) return true;
+        }
+        return false;
+    }
+
+    private boolean hasReservedOrders(PickupWindow window) {
+        return window.reservedOrders != null && window.reservedOrders > 0;
+    }
+
+    private boolean isWindowAssigned(MenuDate date, String windowId) {
+        if (windowId == null || date.offerings == null) return false;
+        for (Offering offering : date.offerings) {
+            if (offering.windowIds.contains(windowId)) return true;
+        }
+        return false;
+    }
+
+    private void setWindowRemovalError() {
+        ApiError error = new ApiError("WINDOW_IN_USE", 409,
+                "Pickup window has reserved orders or offering assignments and cannot be removed.");
+        setState(new EditorUiState(menu, selectedDate(menu), false, error, false, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false, null));
     }
 
     private PickupWindowReconciliation reconcilePickupWindows(

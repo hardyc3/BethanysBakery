@@ -14,6 +14,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,12 +29,13 @@ import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 import com.bethanysbakery.admin.feature.menus.MenuEditorViewModel.EditorUiState;
-import com.bethanysbakery.admin.feature.menus.MenuRepository;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.DateTimeException;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.concurrent.Executor;
 import java.util.function.Consumer;
 
 import javax.inject.Inject;
@@ -51,7 +53,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     public static final String EXTRA_MENU_ID = "menuId";
     public static final String EXTRA_CREATE_NEW = "createNew";
 
-    @Inject MenuRepository repository;
+    @Inject Executor background;
     private MenuEditorViewModel viewModel;
 
     private ScrollView scroll;
@@ -72,6 +74,8 @@ public final class MenuEditorActivity extends ComponentActivity {
     private EditText ordersClose;
     private TextView pickupAddress;
     private Button applyPickupButton;
+    private LinearLayout pickupWindowsContainer;
+    private Button addPickupWindowButton;
     private Button saveDraftButton;
     private CheckBox notificationEnabled;
     private EditText notifyAt;
@@ -87,11 +91,12 @@ public final class MenuEditorActivity extends ComponentActivity {
     private LocalDate selectedBakeDate;
     private String menuId;
     private boolean hasCompletedFirstResume;
+    private String publicPickupAddress;
+    private ApiError publicConfigError;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_menu_editor);
-        fetchPublicConfig();
 
         scroll = findViewById(R.id.scroll);
         root = findViewById(R.id.root);
@@ -110,6 +115,8 @@ public final class MenuEditorActivity extends ComponentActivity {
         ordersPerSlot = findViewById(R.id.ordersPerSlot);
         ordersClose = findViewById(R.id.ordersClose);
         pickupAddress = findViewById(R.id.pickupAddress);
+        pickupWindowsContainer = findViewById(R.id.pickupWindowsContainer);
+        addPickupWindowButton = findViewById(R.id.addPickupWindowButton);
         saveDraftButton = findViewById(R.id.saveDraftButton);
         notificationEnabled = findViewById(R.id.notificationEnabled);
         notifyAt = findViewById(R.id.notifyAt);
@@ -123,6 +130,7 @@ public final class MenuEditorActivity extends ComponentActivity {
         errorText = findViewById(R.id.errorText);
 
         viewModel = new ViewModelProvider(this).get(MenuEditorViewModel.class);
+        fetchPublicConfig();
 
         menuId = getIntent().getStringExtra(EXTRA_MENU_ID);
         boolean createNew = getIntent().getBooleanExtra(EXTRA_CREATE_NEW, false);
@@ -157,6 +165,7 @@ public final class MenuEditorActivity extends ComponentActivity {
 
         applyPickupButton = findViewById(R.id.applyPickup);
         applyPickupButton.setOnClickListener(v -> applyPickupSettings());
+        addPickupWindowButton.setOnClickListener(v -> showPickupWindowEditor(null));
 
         viewModel.getState().observe(this, this::render);
     }
@@ -164,8 +173,8 @@ public final class MenuEditorActivity extends ComponentActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (hasCompletedFirstResume && viewModel != null && menuId != null) {
-            viewModel.loadMenu(menuId);
+        if (hasCompletedFirstResume && viewModel != null) {
+            viewModel.reloadCurrentMenu();
         }
         hasCompletedFirstResume = true;
     }
@@ -180,6 +189,10 @@ public final class MenuEditorActivity extends ComponentActivity {
         showError(state.saveError, "Save failed: ", false);
         showError(state.publishError, "Publish failed: ", false);
         showError(state.cancelError, "Cancel failed: ", false);
+        if (publicConfigError != null && state.error == null && state.saveError == null
+                && state.publishError == null && state.cancelError == null) {
+            showError(publicConfigError, "Pickup address unavailable: ", true);
+        }
         showStatus(state.saveMessage);
 
         Menu menu = state.menu;
@@ -251,6 +264,8 @@ public final class MenuEditorActivity extends ComponentActivity {
         if (menu == null || !state.hasSelectedDate()) {
             itemsContainer.removeAllViews();
             pickupSection.setVisibility(View.GONE);
+            pickupWindowsContainer.removeAllViews();
+            addPickupWindowButton.setVisibility(View.GONE);
             selectedDayLabel.setText("");
             return;
         }
@@ -282,14 +297,14 @@ public final class MenuEditorActivity extends ComponentActivity {
 
         // Pickup section
         pickupSection.setVisibility(View.VISIBLE);
-        pickupAddress.setText(getString(R.string.pickup_address_label)
-                + " " + getString(R.string.pickup_address_value));
+        renderPickupWindows(date, state.isDraft() && !state.saving);
+        renderPickupAddress();
         // Display first window values if present, else defaults
         if (date.pickupWindows != null && !date.pickupWindows.isEmpty()) {
             PickupWindow firstWindow = date.pickupWindows.get(0);
             PickupWindow lastWindow = date.pickupWindows.get(date.pickupWindows.size() - 1);
-            pickupStarts.setText(formatTime(firstWindow.startAt));
-            pickupEnds.setText(formatTime(lastWindow.endAt));
+            pickupStarts.setText(formatInputTime(firstWindow.startAt));
+            pickupEnds.setText(formatInputTime(lastWindow.endAt));
             slotLength.setText(String.valueOf(
                     windowMinutes(firstWindow.startAt, firstWindow.endAt)));
             ordersPerSlot.setText(String.valueOf(
@@ -309,22 +324,60 @@ public final class MenuEditorActivity extends ComponentActivity {
         }
     }
 
+    private void renderPickupWindows(MenuDate date, boolean canEdit) {
+        pickupWindowsContainer.removeAllViews();
+        addPickupWindowButton.setVisibility(canEdit ? View.VISIBLE : View.GONE);
+        addPickupWindowButton.setEnabled(canEdit);
+        if (date.pickupWindows == null) return;
+        for (PickupWindow window : date.pickupWindows) {
+            View row = LayoutInflater.from(this)
+                    .inflate(R.layout.item_pickup_window, pickupWindowsContainer, false);
+            TextView label = row.findViewById(R.id.pickupWindowLabel);
+            TextView capacity = row.findViewById(R.id.pickupWindowCapacity);
+            Button edit = row.findViewById(R.id.editPickupWindow);
+            Button delete = row.findViewById(R.id.deletePickupWindow);
+            int reserved = window.reservedOrders == null ? 0 : window.reservedOrders;
+            int maxOrders = window.maxOrders == null ? 0 : window.maxOrders;
+            int available = window.availableCapacity == null
+                    ? Math.max(0, maxOrders - reserved) : window.availableCapacity;
+            label.setText(window.label + " · " + formatTime(window.startAt)
+                    + "–" + formatTime(window.endAt));
+            capacity.setText(reserved + " reserved · " + available
+                    + " available / " + maxOrders + " max");
+            edit.setEnabled(canEdit);
+            delete.setEnabled(canEdit);
+            edit.setOnClickListener(v -> showPickupWindowEditor(window));
+            delete.setOnClickListener(v -> confirmDeletePickupWindow(date, window));
+            pickupWindowsContainer.addView(row);
+        }
+    }
+
     private void fetchPublicConfig() {
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            ApiCallResult<PublicConfig> result = repository.getPublicConfig();
+        viewModel.getPublicConfigState().observe(this, result -> {
             if (result instanceof ApiCallResult.Success) {
                 PublicConfig config = ((ApiCallResult.Success<PublicConfig>) result).getValue();
-                if (config != null) {
-                    final String address = config.pickupAddress;
-                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                        if (pickupAddress != null && address != null && !address.isEmpty()) {
-                            pickupAddress.setText(getString(R.string.pickup_address_label)
-                                    + " " + address);
-                        }
-                    });
+                if (config != null && config.pickupAddress != null
+                        && !config.pickupAddress.trim().isEmpty()) {
+                    publicPickupAddress = config.pickupAddress;
+                    publicConfigError = null;
+                } else {
+                    publicPickupAddress = getString(R.string.pickup_address_value);
                 }
+            } else {
+                publicPickupAddress = getString(R.string.pickup_address_value);
+                publicConfigError = ((ApiCallResult.Failure<PublicConfig>) result).getError();
             }
+            renderPickupAddress();
+            if (viewModel.getLastState() != null) render(viewModel.getLastState());
         });
+        viewModel.loadPublicConfig();
+    }
+
+    private void renderPickupAddress() {
+        if (pickupAddress == null) return;
+        String address = publicPickupAddress == null
+                ? getString(R.string.pickup_address_value) : publicPickupAddress;
+        pickupAddress.setText(getString(R.string.pickup_address_label) + " " + address);
     }
 
     private void renderPublish(EditorUiState state) {
@@ -362,6 +415,17 @@ public final class MenuEditorActivity extends ComponentActivity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         card.setPadding(16, 12, 16, 12);
         card.setBackgroundColor(getResources().getColor(R.color.bakery_cream));
+
+        if (offering.photo != null && offering.photo.url != null
+                && !offering.photo.url.trim().isEmpty()) {
+            ImageView photo = new ImageView(this);
+            photo.setAdjustViewBounds(true);
+            photo.setMaxHeight(480);
+            photo.setContentDescription((offering.name == null
+                    ? getString(R.string.untitled_item) : offering.name) + " photo");
+            RemoteImageLoader.load(photo, offering.photo.url, background);
+            card.addView(photo);
+        }
 
         card.addView(text(offering.name == null || offering.name.isEmpty()
                 ? getString(R.string.untitled_item) : offering.name, 16, null, true));
@@ -433,11 +497,116 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private void pickTime(EditText target) {
-        LocalTime now = LocalTime.now(MenuDateUtils.denver());
+        LocalTime now;
+        try {
+            now = parseTime(target.getText().toString());
+        } catch (DateTimeException e) {
+            now = LocalTime.now(MenuDateUtils.denver());
+        }
         TimePickerDialog dialog = new TimePickerDialog(this, (view, hourOfDay, minute) -> {
             target.setText(String.format(Locale.ROOT, "%02d:%02d", hourOfDay, minute));
         }, now.getHour(), now.getMinute(), true);
         dialog.show();
+    }
+
+    private void showPickupWindowEditor(PickupWindow existing) {
+        View form = LayoutInflater.from(this)
+                .inflate(R.layout.dialog_pickup_window, null, false);
+        EditText label = form.findViewById(R.id.pickupWindowName);
+        EditText starts = form.findViewById(R.id.pickupWindowStart);
+        EditText ends = form.findViewById(R.id.pickupWindowEnd);
+        EditText maxOrders = form.findViewById(R.id.pickupWindowMaxOrders);
+        if (existing != null) {
+            label.setText(existing.label);
+            starts.setText(formatInputTime(existing.startAt));
+            ends.setText(formatInputTime(existing.endAt));
+            maxOrders.setText(String.valueOf(existing.maxOrders));
+        }
+        starts.setOnClickListener(v -> pickTime(starts));
+        ends.setOnClickListener(v -> pickTime(ends));
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(existing == null ? "Add pickup window" : "Edit pickup window")
+                .setView(form)
+                .setPositiveButton(existing == null ? "Add" : "Save", null)
+                .setNegativeButton(getString(android.R.string.cancel), null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                .setOnClickListener(v -> {
+                    try {
+                        String windowLabel = label.getText().toString().trim();
+                        LocalTime start = parseTime(starts.getText().toString());
+                        LocalTime end = parseTime(ends.getText().toString());
+                        int capacity = Integer.parseInt(maxOrders.getText().toString().trim());
+                        if (windowLabel.isEmpty() || windowLabel.length() > 60 || capacity < 1
+                                || !end.isAfter(start) || selectedBakeDate == null) {
+                            Toast.makeText(this, R.string.invalid_pickup_settings,
+                                    Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        PickupWindowWrite write = new PickupWindowWrite(windowLabel,
+                                MenuDateUtils.toUtcInstant(selectedBakeDate, start),
+                                MenuDateUtils.toUtcInstant(selectedBakeDate, end), capacity);
+                        dialog.dismiss();
+                        savePickupWindow(existing, write);
+                    } catch (NumberFormatException | DateTimeException e) {
+                        Toast.makeText(this, R.string.invalid_pickup_settings,
+                                Toast.LENGTH_SHORT).show();
+                    }
+                }));
+        dialog.show();
+    }
+
+    private void savePickupWindow(PickupWindow existing, PickupWindowWrite write) {
+        if (existing == null) {
+            viewModel.addPickupWindow(write);
+            return;
+        }
+        int reserved = existing.reservedOrders == null ? 0 : existing.reservedOrders;
+        if (write.maxOrders != null && write.maxOrders < reserved) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Reduce below reserved capacity?")
+                    .setMessage(reserved + " orders are reserved. This window will have no "
+                            + "available capacity until reservations fall below the new limit.")
+                    .setPositiveButton("Reduce",
+                            (dialog, which) -> viewModel.updatePickupWindow(existing.id, write))
+                    .setNegativeButton("Keep current", null)
+                    .show();
+            return;
+        }
+        viewModel.updatePickupWindow(existing.id, write);
+    }
+
+    private void confirmDeletePickupWindow(MenuDate date, PickupWindow window) {
+        int reserved = window.reservedOrders == null ? 0 : window.reservedOrders;
+        boolean assigned = hasOfferingAssignment(date, window.id);
+        if (reserved > 0 || assigned) {
+            String reason = reserved > 0 && assigned
+                    ? "This window has reserved orders and assigned offerings."
+                    : reserved > 0 ? "This window has reserved orders."
+                    : "An offering is assigned to this window.";
+            new AlertDialog.Builder(this)
+                    .setTitle("Window cannot be deleted")
+                    .setMessage(reason + " Remove reservations or assignments before deleting it.")
+                    .setPositiveButton(getString(android.R.string.ok), null)
+                    .show();
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Delete pickup window?")
+                .setMessage("Delete " + window.label + "?")
+                .setPositiveButton("Delete",
+                        (dialog, which) -> viewModel.removePickupWindow(window.id))
+                .setNegativeButton(getString(android.R.string.cancel), null)
+                .show();
+    }
+
+    private boolean hasOfferingAssignment(MenuDate date, String windowId) {
+        if (windowId == null || date.offerings == null) return false;
+        for (Offering offering : date.offerings) {
+            if (offering.windowIds.contains(windowId)) return true;
+        }
+        return false;
     }
 
     private void applyPickupSettings() {
@@ -460,8 +629,20 @@ public final class MenuEditorActivity extends ComponentActivity {
                 return;
             }
             Integer reservedReduction = null;
-            if (state != null && state.selectedDate != null) {
-                for (PickupWindow window : state.selectedDate.pickupWindows) {
+            if (state.selectedDate.pickupWindows.size() > windows.size()) {
+                for (int i = windows.size(); i < state.selectedDate.pickupWindows.size(); i++) {
+                    PickupWindow removed = state.selectedDate.pickupWindows.get(i);
+                    if ((removed.reservedOrders != null && removed.reservedOrders > 0)
+                            || hasOfferingAssignment(state.selectedDate, removed.id)) {
+                        confirmDeletePickupWindow(state.selectedDate, removed);
+                        return;
+                    }
+                }
+            }
+            if (state.selectedDate != null) {
+                int retained = Math.min(windows.size(), state.selectedDate.pickupWindows.size());
+                for (int i = 0; i < retained; i++) {
+                    PickupWindow window = state.selectedDate.pickupWindows.get(i);
                     int reserved = window.reservedOrders == null ? 0 : window.reservedOrders;
                     if (reserved > 0 && perSlot < reserved) {
                         reservedReduction = reserved;
@@ -485,7 +666,8 @@ public final class MenuEditorActivity extends ComponentActivity {
                 new AlertDialog.Builder(this)
                         .setTitle("Reduce below reserved capacity?")
                         .setMessage("Capacity will fall below " + reservedReduction
-                                + " reserved orders. Server capacity will remain at the reserved amount.")
+                                + " reserved orders. Available capacity will be zero until "
+                                + "reservations fall below the new limit.")
                         .setPositiveButton("Reduce",
                                 (dialog, which) -> viewModel.savePickupWindows(windows))
                         .setNegativeButton("Keep current", null)
@@ -493,7 +675,7 @@ public final class MenuEditorActivity extends ComponentActivity {
             } else {
                 viewModel.savePickupWindows(windows);
             }
-        } catch (Exception e) {
+        } catch (NumberFormatException | DateTimeException e) {
             Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
         }
     }
@@ -610,6 +792,16 @@ public final class MenuEditorActivity extends ComponentActivity {
         }
     }
 
+    private String formatInputTime(String utcInstant) {
+        if (utcInstant == null) return "";
+        try {
+            return MenuDateUtils.toDenverLocal(utcInstant).toLocalTime()
+                    .format(DateTimeFormatter.ofPattern("HH:mm"));
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     private String formatDateTime(String utcInstant) {
         if (utcInstant == null) return "";
         try {
@@ -633,7 +825,10 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private LocalTime parseTime(String text) {
-        if (text == null || text.isEmpty()) throw new IllegalArgumentException("empty time");
+        if (text == null || text.isEmpty()) {
+            throw new java.time.format.DateTimeParseException("empty time",
+                    text == null ? "" : text, 0);
+        }
         return LocalTime.parse(text);
     }
 

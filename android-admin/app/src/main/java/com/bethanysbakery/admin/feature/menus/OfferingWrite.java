@@ -27,12 +27,13 @@ public final class OfferingWrite {
     @SerializedName("windowIds")
     public final List<String> windowIds;
     @SerializedName("customizationGroups")
-    public final List<Object> customizationGroups;
+    public final List<OfferingOptionGroupWrite> customizationGroups;
 
     public OfferingWrite(String itemTemplateId, String name, String description,
                          String photoMediaId, String ingredientsText, List<String> allergenTags,
                          Integer priceCents, Integer quantityLimit, Integer maxPerCustomer,
-                         List<String> windowIds, List<Object> customizationGroups) {
+                         List<String> windowIds,
+                         List<OfferingOptionGroupWrite> customizationGroups) {
         this.itemTemplateId = itemTemplateId;
         this.name = name;
         this.description = description;
