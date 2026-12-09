@@ -459,7 +459,6 @@ public final class MenuEditorActivity extends ComponentActivity {
                 Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
                 return;
             }
-            EditorUiState state = viewModel.getState().getValue();
             Integer reservedReduction = null;
             if (state != null && state.selectedDate != null) {
                 for (PickupWindow window : state.selectedDate.pickupWindows) {
