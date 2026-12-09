@@ -61,6 +61,9 @@
             android:name=".feature.menus.MenuEditorActivity"
             android:exported="false" />
         <activity
+            android:name=".feature.menus.OfferingActivity"
+            android:exported="false" />
+        <activity
             android:name=".feature.menus.RecipientPreviewActivity"
             android:exported="false" />
         <activity

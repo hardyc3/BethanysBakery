@@ -119,6 +119,12 @@ public interface AdminApi {
     @PUT("offerings/{offeringId}")
     Call<Offering> updateOffering(@Path("offeringId") String offeringId, @Body OfferingWrite offering);
 
+    @GET("offerings/{offeringId}")
+    Call<Offering> getOffering(@Path("offeringId") String offeringId);
+
+    @DELETE("offerings/{offeringId}")
+    Call<Void> cancelOffering(@Path("offeringId") String offeringId);
+
     // --- Admin Notifications ---
 
     @POST("notifications/recipient-preview")

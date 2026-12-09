@@ -131,6 +131,7 @@ public class OfferingService {
     @Transactional
     public void cancel(UUID offeringId, String reason, UUID adminId) {
         Offering offering = findOffering(offeringId);
+        editableDate(offering.getMenuDateId());
         if (!offering.isActive()) {
             throw new AuthException(HttpStatus.CONFLICT, "INVALID_STATE", "Offering is already cancelled");
         }

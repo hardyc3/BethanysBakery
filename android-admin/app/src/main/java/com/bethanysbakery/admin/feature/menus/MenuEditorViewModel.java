@@ -465,6 +465,148 @@ public final class MenuEditorViewModel extends ViewModel {
         setState(buildState(false, null, "Pickup settings updated."));
     }
 
+    /* ---------- Offerings ---------- */
+
+    public void getOffering(String offeringId) {
+        if (menu == null) return;
+        setState(buildState(true, null, null));
+        background.execute(() -> {
+            ApiCallResult<Offering> result = repository.getOffering(offeringId);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    applyOffering(((ApiCallResult.Success<Offering>) result).getValue());
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Offering>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    public void createOffering(OfferingWrite offering) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null || !menu.isDraft()) return;
+        List<String> errors = OfferingValidator.validationErrors(offering);
+        if (!errors.isEmpty()) {
+            setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                    new ApiError("VALIDATION_ERROR", 400, "Fix offering validation errors",
+                            String.join("; ", errors)), null, notificationEnabled, notifyAt,
+                    false, null, null, false, null, false, null));
+            return;
+        }
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false, null));
+        background.execute(() -> {
+            ApiCallResult<Offering> result = repository.createOffering(date.id, offering);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    Offering created = ((ApiCallResult.Success<Offering>) result).getValue();
+                    applyOffering(created);
+                    setState(buildState(false, null, "Offering saved."));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Offering>) result).getError(),
+                            null));
+                }
+            });
+        });
+    }
+
+    public void updateOffering(String offeringId, OfferingWrite offering) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null || !menu.isDraft()) return;
+        List<String> errors = OfferingValidator.validationErrors(offering);
+        if (!errors.isEmpty()) {
+            setState(new EditorUiState(menu, selectedDate(menu), false, null, false,
+                    new ApiError("VALIDATION_ERROR", 400, "Fix offering validation errors",
+                            String.join("; ", errors)), null, notificationEnabled, notifyAt,
+                    false, null, null, false, null, false, null));
+            return;
+        }
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false, null));
+        background.execute(() -> {
+            ApiCallResult<Offering> result = repository.updateOffering(offeringId, offering);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    applyOffering(((ApiCallResult.Success<Offering>) result).getValue());
+                    setState(buildState(false, null, "Offering saved."));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Offering>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    public void cancelOffering(String offeringId) {
+        MenuDate date = selectedDate();
+        if (date == null || menu == null || !menu.isDraft()) return;
+        setState(new EditorUiState(menu, selectedDate(menu), false, null, true, null, null,
+                notificationEnabled, notifyAt, false, null, null, false, null, false, null));
+        background.execute(() -> {
+            ApiCallResult<Void> result = repository.cancelOffering(offeringId);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    removeOffering(date.id, offeringId);
+                    setState(buildState(false, null, "Offering cancelled."));
+                } else {
+                    setState(buildState(false,
+                            ((ApiCallResult.Failure<Void>) result).getError(), null));
+                }
+            });
+        });
+    }
+
+    private void applyOffering(Offering offering) {
+        if (menu == null || offering == null) return;
+        List<MenuDate> nextDates = new ArrayList<>(menu.dates);
+        for (int i = 0; i < nextDates.size(); i++) {
+            MenuDate date = nextDates.get(i);
+            if (!Objects.equals(date.id, offering.menuDateId)) continue;
+            List<Offering> nextOfferings = new ArrayList<>();
+            boolean replaced = false;
+            for (Offering existing : date.offerings) {
+                if (Objects.equals(existing.id, offering.id)) {
+                    nextOfferings.add(offering);
+                    replaced = true;
+                } else {
+                    nextOfferings.add(existing);
+                }
+            }
+            if (!replaced) nextOfferings.add(offering);
+            nextDates.set(i, new MenuDate(date.id, date.menuId, date.bakeDate, date.status,
+                    date.reminderSentAt, date.cancelledAt, date.cancellationReason,
+                    date.pickupWindows, nextOfferings, date.version));
+            break;
+        }
+        Menu nextMenu = new Menu(menu.id, menu.title, menu.notes, menu.status,
+                menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
+                menu.publishedAt, menu.cancelledAt, menu.cancellationReason, nextDates,
+                menu.version, menu.createdAt, menu.updatedAt);
+        this.menu = nextMenu;
+    }
+
+    private void removeOffering(String menuDateId, String offeringId) {
+        if (menu == null) return;
+        List<MenuDate> nextDates = new ArrayList<>(menu.dates);
+        for (int i = 0; i < nextDates.size(); i++) {
+            MenuDate date = nextDates.get(i);
+            if (!Objects.equals(date.id, menuDateId)) continue;
+            List<Offering> nextOfferings = new ArrayList<>(date.offerings);
+            nextOfferings.removeIf(offering -> Objects.equals(offering.id, offeringId));
+            nextDates.set(i, new MenuDate(date.id, date.menuId, date.bakeDate, date.status,
+                    date.reminderSentAt, date.cancelledAt, date.cancellationReason,
+                    date.pickupWindows, nextOfferings, date.version));
+            break;
+        }
+        Menu nextMenu = new Menu(menu.id, menu.title, menu.notes, menu.status,
+                menu.notificationEnabled, menu.notifyAt, menu.notifySentAt,
+                menu.publishedAt, menu.cancelledAt, menu.cancellationReason, nextDates,
+                menu.version, menu.createdAt, menu.updatedAt);
+        this.menu = nextMenu;
+    }
+
     /* ---------- Draft save ---------- */
 
     public void saveDraft() {

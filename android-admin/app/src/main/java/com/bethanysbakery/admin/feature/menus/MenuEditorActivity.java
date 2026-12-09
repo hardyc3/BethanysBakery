@@ -85,6 +85,8 @@ public final class MenuEditorActivity extends ComponentActivity {
     private TextView errorText;
 
     private LocalDate selectedBakeDate;
+    private String menuId;
+    private boolean hasCompletedFirstResume;
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -122,7 +124,7 @@ public final class MenuEditorActivity extends ComponentActivity {
 
         viewModel = new ViewModelProvider(this).get(MenuEditorViewModel.class);
 
-        String menuId = getIntent().getStringExtra(EXTRA_MENU_ID);
+        menuId = getIntent().getStringExtra(EXTRA_MENU_ID);
         boolean createNew = getIntent().getBooleanExtra(EXTRA_CREATE_NEW, false);
 
         if (createNew) {
@@ -157,6 +159,15 @@ public final class MenuEditorActivity extends ComponentActivity {
         applyPickupButton.setOnClickListener(v -> applyPickupSettings());
 
         viewModel.getState().observe(this, this::render);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (hasCompletedFirstResume && viewModel != null && menuId != null) {
+            viewModel.loadMenu(menuId);
+        }
+        hasCompletedFirstResume = true;
     }
 
     /* ---------- rendering ---------- */
@@ -259,8 +270,14 @@ public final class MenuEditorActivity extends ComponentActivity {
             itemsContainer.addView(none);
         } else {
             for (Offering offering : date.offerings) {
-                itemsContainer.addView(itemCard(offering));
+                itemsContainer.addView(itemCard(offering, state.isDraft()));
             }
+        }
+        if (draftMenu()) {
+            Button addOffering = new Button(this);
+            addOffering.setText("Add or manage offerings");
+            addOffering.setOnClickListener(v -> openManage(null));
+            itemsContainer.addView(addOffering);
         }
 
         // Pickup section
@@ -277,7 +294,12 @@ public final class MenuEditorActivity extends ComponentActivity {
                     windowMinutes(firstWindow.startAt, firstWindow.endAt)));
             ordersPerSlot.setText(String.valueOf(
                     firstWindow.maxOrders == null ? 0 : firstWindow.maxOrders));
-            ordersClose.setText(formatDateTime(firstWindow.orderCutoffAt));
+            if (firstWindow.orderCutoffAt != null) {
+                ordersClose.setText(formatDateTime(firstWindow.orderCutoffAt));
+            } else {
+                ordersClose.setText(formatDateTime(
+                        MenuDateUtils.orderCutoffAt(firstWindow.startAt)));
+            }
         } else {
             pickupStarts.setText("");
             pickupEnds.setText("");
@@ -333,7 +355,7 @@ public final class MenuEditorActivity extends ComponentActivity {
         cancelMenuButton.setText(getString(R.string.cancel_menu));
     }
 
-    private View itemCard(Offering offering) {
+    private View itemCard(Offering offering, boolean canEdit) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setLayoutParams(new LinearLayout.LayoutParams(
@@ -372,13 +394,14 @@ public final class MenuEditorActivity extends ComponentActivity {
         soldOutNote.setPadding(0, 4, 0, 0);
         card.addView(soldOutNote);
 
-        // Manage link to A4/A5
-        TextView manage = text(getString(R.string.manage_more_items), 13, null, false);
-        manage.setPadding(0, 8, 0, 0);
-        manage.setClickable(true);
-        manage.setFocusable(true);
-        manage.setOnClickListener(v -> openManage());
-        card.addView(manage);
+        if (canEdit) {
+            TextView manage = text(getString(R.string.manage_more_items), 13, null, false);
+            manage.setPadding(0, 8, 0, 0);
+            manage.setClickable(true);
+            manage.setFocusable(true);
+            manage.setOnClickListener(v -> openManage(offering.id));
+            card.addView(manage);
+        }
 
         return card;
     }
@@ -436,15 +459,49 @@ public final class MenuEditorActivity extends ComponentActivity {
                 Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
                 return;
             }
-            viewModel.savePickupWindows(windows);
+            EditorUiState state = viewModel.getState().getValue();
+            if (state != null && state.selectedDate != null) {
+                for (PickupWindow window : state.selectedDate.pickupWindows) {
+                    int reserved = window.reservedOrders == null ? 0 : window.reservedOrders;
+                    if (reserved > 0 && perSlot < reserved) {
+                        Toast.makeText(this,
+                                "Warning: capacity reduction is below " + reserved
+                                        + " reserved orders.",
+                                Toast.LENGTH_LONG).show();
+                        break;
+                    }
+                }
+            }
+            if (state != null && state.selectedDate != null
+                    && state.selectedDate.pickupWindows.size() > windows.size()) {
+                new AlertDialog.Builder(this)
+                        .setTitle("Remove pickup windows?")
+                        .setMessage("Applying these settings will remove excess pickup windows.")
+                        .setPositiveButton("Apply",
+                                (dialog, which) -> viewModel.savePickupWindows(windows))
+                        .setNegativeButton("Keep current", null)
+                        .show();
+            } else {
+                viewModel.savePickupWindows(windows);
+            }
         } catch (Exception e) {
             Toast.makeText(this, R.string.invalid_pickup_settings, Toast.LENGTH_SHORT).show();
         }
     }
 
-    private void openManage() {
-        startActivity(new Intent(this,
-                com.bethanysbakery.admin.feature.catalog.CatalogActivity.class));
+    private void openManage(String offeringId) {
+        EditorUiState state = viewModel.getState().getValue();
+        if (state == null || state.menu == null || state.selectedDate == null) return;
+        Intent intent = new Intent(this, OfferingActivity.class);
+        intent.putExtra("menuId", state.menu.id);
+        intent.putExtra("menuDateId", state.selectedDate.id);
+        if (offeringId != null) intent.putExtra("offeringId", offeringId);
+        startActivity(intent);
+    }
+
+    private boolean draftMenu() {
+        EditorUiState state = viewModel.getState().getValue();
+        return state != null && state.menu != null && state.menu.isDraft();
     }
 
     private void openRecipientPreview() {

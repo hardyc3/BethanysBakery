@@ -315,6 +315,46 @@ class MenuEditorViewModelTest {
     }
 
     @Test
+    void createUpdateAndCancelOfferingUseAdminContract() throws Exception {
+        enqueue(200, draftMenuWithOfferings());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+
+        OfferingWrite write = new OfferingWrite("t1", "Sourdough", "Daily loaf", null,
+                "Flour", Collections.singletonList("WHEAT"), 650, 24, 4,
+                Collections.singletonList("w1"), Collections.emptyList());
+        enqueue(201, offeringJson("o1", 650, 24, 0, 24));
+        viewModel.createOffering(write);
+
+        RecordedRequest create = server.takeRequest();
+        assertEquals("/menu-dates/d1/offerings", create.getTarget());
+        assertEquals("POST", create.getMethod());
+        JsonObject createBody = JsonParser.parseString(create.getBody().utf8()).getAsJsonObject();
+        assertEquals(650, createBody.get("priceCents").getAsInt());
+        assertEquals(24, createBody.get("quantityLimit").getAsInt());
+        assertFalse(createBody.has("reservedCount"));
+        assertEquals(1, viewModel.getLastState().selectedDate.offerings.size());
+
+        enqueue(200, offeringJson("o1", 700, 20, 18, 2));
+        viewModel.updateOffering("o1", new OfferingWrite("t1", "Sourdough", "Daily loaf", null,
+                "Flour", Collections.singletonList("WHEAT"), 700, 20, 4,
+                Collections.singletonList("w1"), Collections.emptyList()));
+
+        RecordedRequest update = server.takeRequest();
+        assertEquals("/offerings/o1", update.getTarget());
+        assertEquals("PUT", update.getMethod());
+        assertEquals(2, viewModel.getLastState().selectedDate.offerings
+                .get(0).availableQuantity());
+
+        enqueue(204, "");
+        viewModel.cancelOffering("o1");
+        RecordedRequest cancel = server.takeRequest();
+        assertEquals("/offerings/o1", cancel.getTarget());
+        assertEquals("DELETE", cancel.getMethod());
+        assertEquals(0, viewModel.getLastState().selectedDate.offerings.size());
+    }
+
+    @Test
     void cancelMenuSetsCancelledAndReason() throws Exception {
         enqueue(200,
                 "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"CANCELLED\","
@@ -416,5 +456,28 @@ class MenuEditorViewModelTest {
                 + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":6,"
                 + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}],"
                 + "\"offerings\":[],\"version\":1}],\"version\":2}";
+    }
+
+    private String draftMenuWithOfferings() {
+        return "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"DRAFT\","
+                + "\"notificationEnabled\":true,\"dates\":[{\"id\":\"d1\",\"menuId\":\"m1\","
+                + "\"bakeDate\":\"2026-11-20\",\"status\":\"DRAFT\",\"pickupWindows\":["
+                + "{\"id\":\"w1\",\"menuDateId\":\"d1\",\"label\":\"9:00 AM - 9:30 AM\","
+                + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                + "\"endAt\":\"2026-11-20T16:30:00Z\",\"maxOrders\":6,"
+                + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}],"
+                + "\"offerings\":[],\"version\":1}],\"version\":2}";
+    }
+
+    private String offeringJson(String id, int priceCents, int quantityLimit,
+                                int reservedCount, int availableQuantity) {
+        return "{\"id\":\"" + id + "\",\"menuDateId\":\"d1\",\"itemTemplateId\":\"t1\","
+                + "\"name\":\"Sourdough\",\"description\":\"Daily loaf\","
+                + "\"ingredientsText\":\"Flour\",\"allergenTags\":[\"WHEAT\"],"
+                + "\"priceCents\":" + priceCents + ",\"quantityLimit\":" + quantityLimit + ","
+                + "\"reservedCount\":" + reservedCount + ","
+                + "\"availableQuantity\":" + availableQuantity + ","
+                + "\"status\":\"ACTIVE\",\"windowIds\":[\"w1\"],"
+                + "\"customizationGroups\":[],\"version\":1}";
     }
 }
