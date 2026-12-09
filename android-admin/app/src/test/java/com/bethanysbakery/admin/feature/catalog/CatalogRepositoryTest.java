@@ -18,21 +18,24 @@ import okhttp3.MultipartBody;
 import okhttp3.OkHttpClient;
 import okhttp3.RequestBody;
 import okhttp3.MediaType;
+import okhttp3.ResponseBody;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import retrofit2.Retrofit;
+import retrofit2.Response;
 import retrofit2.converter.gson.GsonConverterFactory;
 
 class CatalogRepositoryTest {
     private MockWebServer server;
     private CatalogRepository repository;
+    private AdminApi api;
 
     @BeforeEach
     void setUp() throws Exception {
         server = new MockWebServer();
         server.start();
-        AdminApi api = new Retrofit.Builder()
+        api = new Retrofit.Builder()
                 .baseUrl(server.url("/admin/v1/"))
                 .client(new OkHttpClient())
                 .addConverterFactory(GsonConverterFactory.create(new Gson()))
@@ -140,6 +143,20 @@ class CatalogRepositoryTest {
         assertInstanceOf(ApiCallResult.Failure.class, failed);
         assertEquals("name", ((ApiCallResult.Failure<ItemTemplate>) failed).getError()
                 .getFieldErrors().get(0).field);
+    }
+
+    @Test
+    void loadsMediaFromPublicMediaEndpointThroughAdminApiClient() throws Exception {
+        server.enqueue(new MockResponse(200, Headers.of("Content-Type", "image/webp"),
+                "image-bytes"));
+
+        Response<ResponseBody> response = api.getMedia("media1", 800).execute();
+
+        assertTrue(response.isSuccessful());
+        assertEquals("image-bytes", response.body().string());
+        RecordedRequest request = server.takeRequest();
+        assertEquals("GET", request.getMethod());
+        assertEquals("/api/v1/media/media1?size=800", request.getTarget());
     }
 
     private MockResponse json(int status, String body) {

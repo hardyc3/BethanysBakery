@@ -1,15 +1,20 @@
 package com.bethanysbakery.admin.feature.menus;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
+import android.widget.EditText;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.bethanysbakery.admin.R;
+import com.bethanysbakery.admin.feature.catalog.ItemTemplate;
+
+import java.util.Collections;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -30,6 +35,33 @@ public class OfferingAndWindowEditorLayoutTest {
             assertNotNull(layout.findViewById(R.id.customizationContainer));
             assertNotNull(layout.findViewById(R.id.windowContainer));
             assertNotNull(layout.findViewById(R.id.saveOffering));
+        });
+    }
+
+    @Test
+    public void selectingTemplatePopulatesSnapshotFields() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+            View layout = LayoutInflater.from(context)
+                    .inflate(R.layout.activity_offering, null, false);
+            ItemTemplate template = new ItemTemplate("template-1", "Sourdough", "Daily loaf",
+                    null, "Flour, water", Collections.singletonList("WHEAT"), true,
+                    Collections.emptyList(), 1, null, null);
+
+            OfferingActivity.bindTemplateFields(template,
+                    layout.findViewById(R.id.offeringName),
+                    layout.findViewById(R.id.offeringDescription),
+                    layout.findViewById(R.id.offeringIngredients),
+                    layout.findViewById(R.id.offeringAllergens));
+
+            assertEquals("Sourdough", ((EditText) layout.findViewById(R.id.offeringName))
+                    .getText().toString());
+            assertEquals("Daily loaf",
+                    ((EditText) layout.findViewById(R.id.offeringDescription)).getText().toString());
+            assertEquals("Flour, water",
+                    ((EditText) layout.findViewById(R.id.offeringIngredients)).getText().toString());
+            assertEquals("WHEAT",
+                    ((EditText) layout.findViewById(R.id.offeringAllergens)).getText().toString());
         });
     }
 

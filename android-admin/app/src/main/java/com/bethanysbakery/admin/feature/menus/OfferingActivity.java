@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
+import com.bethanysbakery.admin.core.network.AdminApi;
 import com.bethanysbakery.admin.feature.catalog.ImageUploadValidator;
 import com.bethanysbakery.admin.feature.catalog.CatalogViewModel;
 import com.bethanysbakery.admin.feature.catalog.ItemTemplate;
@@ -67,10 +68,12 @@ public final class OfferingActivity extends ComponentActivity {
     private String renderedMenuDateId;
     private boolean offeringPrefilled;
     private String selectedTemplateId;
+    private boolean bindingTemplates;
     private String photoMediaId;
     private boolean photoUploadPending;
     private File pendingPhotoFile;
     @Inject Executor background;
+    @Inject AdminApi adminApi;
     private final ActivityResultLauncher<String> photoPicker =
             registerForActivityResult(new ActivityResultContracts.GetContent(),
                     this::handlePhotoSelection);
@@ -124,7 +127,6 @@ public final class OfferingActivity extends ComponentActivity {
             }
             ensureCurrentTemplateOption();
             bindTemplates();
-            preselectTemplate();
             if (offeringId == null && selectedTemplateId == null && !itemTemplates.isEmpty()) {
                 selectTemplate(itemTemplates.get(0));
             }
@@ -133,7 +135,8 @@ public final class OfferingActivity extends ComponentActivity {
             @Override
             public void onItemSelected(android.widget.AdapterView<?> parent, View view,
                                        int position, long id) {
-                if (offeringId == null && position >= 0 && position < itemTemplates.size()) {
+                if (!bindingTemplates && offeringId == null
+                        && position >= 0 && position < itemTemplates.size()) {
                     selectTemplate(itemTemplates.get(position));
                 }
             }
@@ -183,7 +186,6 @@ public final class OfferingActivity extends ComponentActivity {
                     showPhoto(offering.photo);
                     ensureCurrentTemplateOption();
                     bindTemplates();
-                    preselectTemplate();
                     name.setText(offering.name);
                     description.setText(offering.description);
                     ingredients.setText(offering.ingredientsText);
@@ -229,17 +231,29 @@ public final class OfferingActivity extends ComponentActivity {
     private void bindTemplates() {
         List<String> labels = new ArrayList<>();
         for (ItemTemplate template : itemTemplates) labels.add(template.name);
+        bindingTemplates = true;
         templateId.setAdapter(new ArrayAdapter<>(this,
                 android.R.layout.simple_spinner_dropdown_item, labels));
+        preselectTemplate();
+        templateId.post(() -> bindingTemplates = false);
     }
 
     private void selectTemplate(ItemTemplate template) {
         if (template.id.equals(selectedTemplateId)) return;
         selectedTemplateId = template.id;
+        bindTemplateFields(template, name, description, ingredients, allergens);
         photoMediaId = template.photo == null ? null : template.photo.id;
         showPhoto(template.photo);
         renderCustomizationGroups(OfferingCustomizationMapper.fromTemplate(
                 template.customizationGroups));
+    }
+
+    static void bindTemplateFields(ItemTemplate template, EditText name, EditText description,
+                                   EditText ingredients, EditText allergens) {
+        name.setText(template.name);
+        description.setText(template.description);
+        ingredients.setText(template.ingredientsText);
+        allergens.setText(String.join(", ", template.allergenTags));
     }
 
     private void renderCustomizationGroups(List<OfferingOptionGroupWrite> groups) {
@@ -472,7 +486,7 @@ public final class OfferingActivity extends ComponentActivity {
                 media == null ? "No offering photo" : "Offering photo");
         offeringPhoto.setVisibility(media == null || media.url == null
                 || media.url.trim().isEmpty() ? View.GONE : View.VISIBLE);
-        RemoteImageLoader.load(offeringPhoto, media == null ? null : media.url, background);
+        RemoteImageLoader.load(offeringPhoto, media, adminApi, background);
     }
 
     private void updateSaveButton() {

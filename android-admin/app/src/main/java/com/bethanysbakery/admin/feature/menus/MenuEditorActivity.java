@@ -25,6 +25,7 @@ import androidx.annotation.NonNull;
 import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
+import com.bethanysbakery.admin.core.network.AdminApi;
 import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
@@ -54,6 +55,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     public static final String EXTRA_CREATE_NEW = "createNew";
 
     @Inject Executor background;
+    @Inject AdminApi adminApi;
     private MenuEditorViewModel viewModel;
 
     private ScrollView scroll;
@@ -423,7 +425,7 @@ public final class MenuEditorActivity extends ComponentActivity {
             photo.setMaxHeight(480);
             photo.setContentDescription((offering.name == null
                     ? getString(R.string.untitled_item) : offering.name) + " photo");
-            RemoteImageLoader.load(photo, offering.photo.url, background);
+            RemoteImageLoader.load(photo, offering.photo, adminApi, background);
             card.addView(photo);
         }
 
