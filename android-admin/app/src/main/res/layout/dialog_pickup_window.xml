@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <EditText
+        android:id="@+id/pickupWindowName"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Window label"
+        android:inputType="textCapSentences" />
+
+    <EditText
+        android:id="@+id/pickupWindowStart"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Pickup starts"
+        android:inputType="time"
+        android:focusable="false"
+        android:clickable="true" />
+
+    <EditText
+        android:id="@+id/pickupWindowEnd"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Pickup ends"
+        android:inputType="time"
+        android:focusable="false"
+        android:clickable="true" />
+
+    <EditText
+        android:id="@+id/pickupWindowMaxOrders"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Maximum orders"
+        android:inputType="number" />
+</LinearLayout>

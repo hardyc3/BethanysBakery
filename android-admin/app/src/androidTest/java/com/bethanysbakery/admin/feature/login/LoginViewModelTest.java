@@ -20,14 +20,12 @@ import com.bethanysbakery.admin.core.storage.TokenStore;
 
 import com.google.gson.Gson;
 
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
-import mockwebserver3.RecordedRequest;
 
 import okhttp3.OkHttpClient;
 import retrofit2.Retrofit;
@@ -51,13 +49,12 @@ public class LoginViewModelTest {
     @Before
     public void setUp() throws Exception {
         server = new MockWebServer();
-        server.setDispatcher(new Dispatcher());
         server.start();
         tokenStore = new MemoryTokenStore();
         Retrofit retrofit = new Retrofit.Builder()
                 .baseUrl(server.url("/"))
                 .client(new OkHttpClient.Builder().build())
-                .addConverterFactory(GsonConverterFactory.create(GSON))
+                .addConverterFactory(GsonConverterFactory.create())
                 .build();
         repository = new AuthRepository(retrofit.create(AdminApi.class), tokenStore);
     }
@@ -116,24 +113,5 @@ public class LoginViewModelTest {
         @Override public void save(AdminTokens tokens) { this.tokens = tokens; }
         @Override public AdminTokens load() { return tokens; }
         @Override public void clear() { tokens = null; }
-    }
-
-    private static final class Dispatcher extends mockwebserver3.Dispatcher {
-        @Override
-        public mockwebserver3.MockResponse dispatch(RecordedRequest request) {
-            if ("/auth/login".equals(request.getUrl().encodedPath()) && "POST".equals(request.getMethod())) {
-                AdminLoginRequest req = GSON.fromJson(
-                        request.getBody().string(StandardCharsets.UTF_8), AdminLoginRequest.class);
-                if ("a@example.com".equals(req.email) && "password".equals(req.password)) {
-                    return new MockResponse.Builder().code(200)
-                            .addHeader("Content-Type", "application/json")
-                            .body(GSON.toJson(SESSION)).build();
-                }
-                return new MockResponse.Builder().code(401)
-                        .addHeader("Content-Type", "application/problem+json")
-                        .body("{\"code\":\"INVALID_CREDENTIALS\"}").build();
-            }
-            return new MockResponse.Builder().code(404).build();
-        }
     }
 }

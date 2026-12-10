@@ -27,6 +27,7 @@ app/src/main/java/com/bethanysbakery/admin/
 - Android SDK platform `android-37.2` and build tools `36.0.0`
 - `ANDROID_HOME`/`ANDROID_SDK_ROOT`, or a gitignored `local.properties` with `sdk.dir=...`
 - Android device/emulator API 26+ for instrumented and functional tests
+- On Bethany's WSL computer, `adb.exe` is at `/mnt/c/Users/betha/AppData/Local/Android/Sdk/platform-tools/adb.exe` (`C:\Users\betha\AppData\Local\Android\Sdk\platform-tools\adb.exe` in Windows).
 - Docker and Node.js for the S9 dummy functional test (TOTP and JSON assertions)
 
 ## Build and test

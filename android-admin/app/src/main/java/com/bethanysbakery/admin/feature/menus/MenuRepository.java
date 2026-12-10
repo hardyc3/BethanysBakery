@@ -137,6 +137,14 @@ public final class MenuRepository {
         return execute(() -> api.updateOffering(offeringId, offering).execute(), false);
     }
 
+    public ApiCallResult<Offering> getOffering(String offeringId) {
+        return execute(() -> api.getOffering(offeringId).execute(), false);
+    }
+
+    public ApiCallResult<Void> cancelOffering(String offeringId) {
+        return execute(() -> api.cancelOffering(offeringId).execute(), true);
+    }
+
     /* ---------- Notifications ---------- */
 
     public ApiCallResult<NotificationRecipientPreview> previewNotificationRecipients(

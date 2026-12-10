@@ -85,7 +85,8 @@ public final class DevicesViewModel extends ViewModel {
     }
 
     public void onRevokeClicked(String deviceId, boolean isCurrent) {
-        state.setValue(new DevicesUiState(state.getValue().getDevices(), deviceId, true, isCurrent, null));
+        state.setValue(new DevicesUiState(state.getValue().getDevices(), deviceId,
+                isCurrent, true, null));
     }
 
     public void onRevokeConfirmed() {

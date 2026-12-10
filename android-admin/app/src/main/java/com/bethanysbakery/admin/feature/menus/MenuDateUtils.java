@@ -48,6 +48,17 @@ public final class MenuDateUtils {
         return zoned.toInstant().toString();
     }
 
+    /** Server cutoff rule: pickup start minus 12 hours in the America/Denver domain. */
+    public static String orderCutoffAt(String pickupStartAt) {
+        if (pickupStartAt == null) return null;
+        try {
+            return ZonedDateTime.parse(pickupStartAt).toInstant()
+                    .minus(12, ChronoUnit.HOURS).toString();
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
     /** ISO-8601 UTC instant string -> LocalDateTime in Denver. */
     public static LocalDateTime toDenverLocal(String utcInstant) {
         if (utcInstant == null) return null;

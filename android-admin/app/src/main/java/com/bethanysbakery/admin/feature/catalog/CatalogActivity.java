@@ -26,7 +26,10 @@ import androidx.annotation.UiThread;
 import androidx.annotation.WorkerThread;
 import androidx.lifecycle.ViewModelProvider;
 
+import com.bethanysbakery.admin.core.network.AdminApi;
 import com.bethanysbakery.admin.feature.catalog.CatalogViewModel.UiState;
+import com.bethanysbakery.admin.feature.menus.Media;
+import com.bethanysbakery.admin.feature.menus.RemoteImageLoader;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -37,17 +40,18 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.Executor;
 
+import javax.inject.Inject;
 import dagger.hilt.android.AndroidEntryPoint;
 import okhttp3.MediaType;
 import okhttp3.MultipartBody;
 import okhttp3.RequestBody;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
 
 @AndroidEntryPoint
 public final class CatalogActivity extends ComponentActivity {
+    @Inject AdminApi adminApi;
+    @Inject Executor background;
     private CatalogViewModel viewModel;
     private ScrollView scroll;
     private LinearLayout root;
@@ -195,8 +199,7 @@ public final class CatalogActivity extends ComponentActivity {
         photo.setContentDescription("Item template photo");
         editor.addView(photo);
         if (template != null && template.photo != null) {
-            photo.setTag(template.photo.url);
-            loadRemotePhoto(photo, template.photo.url);
+            RemoteImageLoader.load(photo, template.photo, adminApi, background);
         }
 
         Button choose = new Button(this);
@@ -532,8 +535,7 @@ public final class CatalogActivity extends ComponentActivity {
         }
         if (retryUpload != null) retryUpload.setVisibility(state.uploadError == null ? View.GONE : View.VISIBLE);
         if (state.uploadedMedia != null && photo != null) {
-            photo.setTag(state.uploadedMedia.url);
-            loadRemotePhoto(photo, state.uploadedMedia.url);
+            RemoteImageLoader.load(photo, state.uploadedMedia, adminApi, background);
         }
     }
 
@@ -588,7 +590,7 @@ public final class CatalogActivity extends ComponentActivity {
             thumb.setAdjustViewBounds(true);
             thumb.setMaxHeight(300);
             thumb.setContentDescription(template.name + " photo");
-            loadRemotePhoto(thumb, template.photo.url);
+            RemoteImageLoader.load(thumb, template.photo, adminApi, background);
             card.addView(thumb);
         }
         card.addView(text(template.name, 16, true));
@@ -697,25 +699,6 @@ public final class CatalogActivity extends ComponentActivity {
         MultipartBody.Part part = MultipartBody.Part.createFormData("file",
                 pending.file.getName(), body);
         viewModel.upload(part);
-    }
-
-    private void loadRemotePhoto(ImageView target, String url) {
-        if (url == null || url.trim().isEmpty()) return;
-        target.setTag(url);
-        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
-            try {
-                Request request = new Request.Builder().url(url).get().build();
-                try (Response response = new OkHttpClient().newCall(request).execute()) {
-                    if (!response.isSuccessful() || response.body() == null) return;
-                    byte[] bytes = response.body().bytes();
-                    Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
-                    runOnUiThread(() -> {
-                        if (url.equals(target.getTag())) target.setImageBitmap(bitmap);
-                    });
-                }
-            } catch (Exception ignored) {
-            }
-        });
     }
 
     private EditText edit(String hint) {

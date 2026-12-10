@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import android.os.Looper;
 
 import com.bethanysbakery.admin.core.network.AdminApi;
+import com.bethanysbakery.admin.core.network.ApiCallResult;
+import com.bethanysbakery.admin.feature.config.PublicConfig;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonObject;
@@ -85,6 +87,32 @@ class MenuEditorViewModelTest {
         assertEquals("m1", state.menu.id);
         assertEquals("Weekly menu", state.menu.title);
         assertTrue(state.menu.isDraft());
+    }
+
+    @Test
+    void reloadCurrentMenuUsesIdReturnedWhenDraftWasCreated() throws Exception {
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Updated menu\",\"status\":\"DRAFT\","
+                        + "\"notificationEnabled\":true,\"dates\":[],\"version\":2}");
+
+        viewModel.reloadCurrentMenu();
+
+        assertEquals("/menus/m1", server.takeRequest().getTarget());
+        assertEquals("Updated menu", viewModel.getLastState().menu.title);
+    }
+
+    @Test
+    void loadPublicConfigPublishesPickupAddressFromRepository() throws Exception {
+        enqueue(200, "{\"bakeryName\":\"Bethany's Bakery\",\"timezone\":\"America/Denver\","
+                + "\"pickupAddress\":\"123 Main St\"}");
+
+        viewModel.loadPublicConfig();
+
+        ApiCallResult<PublicConfig> result = viewModel.getLastPublicConfig();
+        assertTrue(result instanceof ApiCallResult.Success);
+        assertEquals("123 Main St",
+                ((ApiCallResult.Success<PublicConfig>) result).getValue().pickupAddress);
+        assertTrue(server.takeRequest().getTarget().endsWith("/config"));
     }
 
     @Test
@@ -271,6 +299,58 @@ class MenuEditorViewModelTest {
     }
 
     @Test
+    void savePickupWindowsKeepsReservedWindowsAndSurfacesConstraint() throws Exception {
+        enqueue(200, draftMenuWithReservedWindow());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestsBeforeSave = server.getRequestCount();
+        enqueue(409, "{\"title\":\"Conflict\",\"status\":409,"
+                + "\"code\":\"WINDOW_IN_USE\","
+                + "\"detail\":\"Window has reserved orders and cannot be deleted\"}");
+        enqueue(200, draftMenuWithReservedWindow());
+
+        viewModel.savePickupWindows(Collections.singletonList(new PickupWindowWrite(
+                "9:00 AM - 9:30 AM", "2026-11-20T16:00:00Z",
+                "2026-11-20T16:30:00Z", 6)));
+
+        assertEquals(requestsBeforeSave, server.getRequestCount(),
+                "Do not send a delete request for a window with reserved orders");
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertEquals("WINDOW_IN_USE", state.error.getCode());
+        assertEquals(2, state.selectedDate.pickupWindows.size());
+    }
+
+    @Test
+    void removePickupWindowKeepsWindowsAssignedToOfferings() throws Exception {
+        enqueue(200, draftMenuWithAssignedWindow());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        int requestsBeforeDelete = server.getRequestCount();
+
+        viewModel.removePickupWindow("w2");
+
+        assertEquals(requestsBeforeDelete, server.getRequestCount());
+        assertEquals("WINDOW_IN_USE", viewModel.getLastState().error.getCode());
+        assertEquals(2, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
+    void removePickupWindowSurfacesServerConflictWhenLocalStateIsStale() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        enqueue(409, "{\"title\":\"Conflict\",\"status\":409,"
+                + "\"code\":\"WINDOW_IN_USE\","
+                + "\"detail\":\"Window has reserved orders or offering assignments\"}");
+
+        viewModel.removePickupWindow("w2");
+
+        assertEquals("DELETE", server.takeRequest().getMethod());
+        assertEquals("WINDOW_IN_USE", viewModel.getLastState().saveError.getCode());
+        assertEquals(2, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
     void savePickupWindowsDoesNotDuplicateUnchangedWindows() throws Exception {
         enqueue(200, draftMenuWithWindows());
         viewModel.loadMenu(menuId);
@@ -312,6 +392,120 @@ class MenuEditorViewModelTest {
         JsonObject body = JsonParser.parseString(create.getBody().utf8()).getAsJsonObject();
         assertFalse(body.has("orderCutoffAt"));
         assertEquals(3, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
+    void addPickupWindowCreatesWindowFromEditor() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        enqueue(201,
+                "{\"id\":\"w3\",\"menuDateId\":\"d1\",\"label\":\"10:00 AM - 10:30 AM\","
+                        + "\"startAt\":\"2026-11-20T17:00:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:30:00Z\",\"maxOrders\":6,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}");
+
+        viewModel.addPickupWindow(new PickupWindowWrite("10:00 AM - 10:30 AM",
+                "2026-11-20T17:00:00Z", "2026-11-20T17:30:00Z", 6));
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/menu-dates/d1/pickup-windows", request.getTarget());
+        assertEquals("POST", request.getMethod());
+        assertEquals(3, viewModel.getLastState().selectedDate.pickupWindows.size());
+    }
+
+    @Test
+    void editPickupWindowSavesItsLabelTimeAndCapacity() throws Exception {
+        enqueue(200, draftMenuWithWindows());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        enqueue(200,
+                "{\"id\":\"w1\",\"menuDateId\":\"d1\",\"label\":\"Morning pickup\","
+                        + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                        + "\"endAt\":\"2026-11-20T16:30:00Z\",\"maxOrders\":8,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":8,\"status\":\"ACTIVE\"}");
+
+        viewModel.updatePickupWindow("w1", new PickupWindowWrite("Morning pickup",
+                "2026-11-20T16:00:00Z", "2026-11-20T16:30:00Z", 8));
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/pickup-windows/w1", request.getTarget());
+        assertEquals("PUT", request.getMethod());
+        JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
+        assertEquals("Morning pickup", body.get("label").getAsString());
+        assertEquals(8, body.get("maxOrders").getAsInt());
+        assertEquals("Morning pickup",
+                viewModel.getLastState().selectedDate.pickupWindows.get(0).label);
+    }
+
+    @Test
+    void createUpdateAndCancelOfferingUseAdminContract() throws Exception {
+        enqueue(200, draftMenuWithOfferings());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+
+        OfferingWrite write = new OfferingWrite("t1", "Sourdough", "Daily loaf", "photo-1",
+                "Flour", Collections.singletonList("WHEAT"), 650, 24, 4,
+                Collections.singletonList("w1"), Collections.emptyList());
+        enqueue(201, offeringJson("o1", 650, 24, 0, 24));
+        viewModel.createOffering(write);
+
+        RecordedRequest create = server.takeRequest();
+        assertEquals("/menu-dates/d1/offerings", create.getTarget());
+        assertEquals("POST", create.getMethod());
+        JsonObject createBody = JsonParser.parseString(create.getBody().utf8()).getAsJsonObject();
+        assertEquals(650, createBody.get("priceCents").getAsInt());
+        assertEquals(24, createBody.get("quantityLimit").getAsInt());
+        assertEquals("photo-1", createBody.get("photoMediaId").getAsString());
+        assertFalse(createBody.has("reservedCount"));
+        assertEquals(1, viewModel.getLastState().selectedDate.offerings.size());
+
+        enqueue(200, offeringJson("o1", 700, 20, 18, 2));
+        viewModel.updateOffering("o1", new OfferingWrite("t1", "Sourdough", "Daily loaf", null,
+                "Flour", Collections.singletonList("WHEAT"), 700, 20, 4,
+                Collections.singletonList("w1"), Collections.emptyList()));
+
+        RecordedRequest update = server.takeRequest();
+        assertEquals("/offerings/o1", update.getTarget());
+        assertEquals("PUT", update.getMethod());
+        assertEquals(2, viewModel.getLastState().selectedDate.offerings
+                .get(0).availableQuantity());
+
+        enqueue(204, "");
+        viewModel.cancelOffering("o1");
+        RecordedRequest cancel = server.takeRequest();
+        assertEquals("/offerings/o1", cancel.getTarget());
+        assertEquals("DELETE", cancel.getMethod());
+        assertEquals(0, viewModel.getLastState().selectedDate.offerings.size());
+    }
+
+    @Test
+    void createOfferingSendsCustomizationOverrides() throws Exception {
+        enqueue(200, draftMenuWithOfferings());
+        viewModel.loadMenu(menuId);
+        server.takeRequest();
+        OfferingOptionWrite option = new OfferingOptionWrite("option-1", "Caramel",
+                75, true, 0);
+        OfferingOptionGroupWrite group = new OfferingOptionGroupWrite(
+                "group-1", "Add-ons", "MULTI", false, 0, 2, 0,
+                Collections.singletonList(option));
+        OfferingWrite write = new OfferingWrite("t1", "Sourdough", "Daily loaf", null,
+                "Flour", Collections.singletonList("WHEAT"), 650, 24, 4,
+                Collections.singletonList("w1"), Collections.singletonList(group));
+        enqueue(201, offeringJson("o1", 650, 24, 0, 24));
+
+        viewModel.createOffering(write);
+
+        JsonObject body = JsonParser.parseString(server.takeRequest().getBody().utf8())
+                .getAsJsonObject();
+        JsonObject sentGroup = body.getAsJsonArray("customizationGroups")
+                .get(0).getAsJsonObject();
+        assertEquals("Add-ons", sentGroup.get("name").getAsString());
+        assertEquals("MULTI", sentGroup.get("selectionType").getAsString());
+        assertEquals("Caramel", sentGroup.getAsJsonArray("options")
+                .get(0).getAsJsonObject().get("name").getAsString());
+        assertEquals(75, sentGroup.getAsJsonArray("options")
+                .get(0).getAsJsonObject().get("priceDeltaCents").getAsInt());
     }
 
     @Test
@@ -416,5 +610,49 @@ class MenuEditorViewModelTest {
                 + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":6,"
                 + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}],"
                 + "\"offerings\":[],\"version\":1}],\"version\":2}";
+    }
+
+    private String draftMenuWithReservedWindow() {
+        return draftMenuWithWindows().replace(
+                "\"id\":\"w2\",\"menuDateId\":\"d1\",\"label\":\"9:30 AM - 10:00 AM\","
+                        + "\"startAt\":\"2026-11-20T16:30:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":6,"
+                        + "\"reservedOrders\":0,\"availableCapacity\":6",
+                "\"id\":\"w2\",\"menuDateId\":\"d1\",\"label\":\"9:30 AM - 10:00 AM\","
+                        + "\"startAt\":\"2026-11-20T16:30:00Z\","
+                        + "\"endAt\":\"2026-11-20T17:00:00Z\",\"maxOrders\":6,"
+                        + "\"reservedOrders\":2,\"availableCapacity\":4");
+    }
+
+    private String draftMenuWithAssignedWindow() {
+        return draftMenuWithWindows().replace("\"offerings\":[],",
+                "\"offerings\":[{\"id\":\"o1\",\"menuDateId\":\"d1\","
+                        + "\"itemTemplateId\":\"t1\",\"name\":\"Sourdough\","
+                        + "\"priceCents\":500,\"quantityLimit\":10,\"reservedCount\":0,"
+                        + "\"availableQuantity\":10,\"status\":\"ACTIVE\","
+                        + "\"windowIds\":[\"w2\"],\"customizationGroups\":[],\"version\":1}],");
+    }
+
+    private String draftMenuWithOfferings() {
+        return "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"DRAFT\","
+                + "\"notificationEnabled\":true,\"dates\":[{\"id\":\"d1\",\"menuId\":\"m1\","
+                + "\"bakeDate\":\"2026-11-20\",\"status\":\"DRAFT\",\"pickupWindows\":["
+                + "{\"id\":\"w1\",\"menuDateId\":\"d1\",\"label\":\"9:00 AM - 9:30 AM\","
+                + "\"startAt\":\"2026-11-20T16:00:00Z\","
+                + "\"endAt\":\"2026-11-20T16:30:00Z\",\"maxOrders\":6,"
+                + "\"reservedOrders\":0,\"availableCapacity\":6,\"status\":\"ACTIVE\"}],"
+                + "\"offerings\":[],\"version\":1}],\"version\":2}";
+    }
+
+    private String offeringJson(String id, int priceCents, int quantityLimit,
+                                int reservedCount, int availableQuantity) {
+        return "{\"id\":\"" + id + "\",\"menuDateId\":\"d1\",\"itemTemplateId\":\"t1\","
+                + "\"name\":\"Sourdough\",\"description\":\"Daily loaf\","
+                + "\"ingredientsText\":\"Flour\",\"allergenTags\":[\"WHEAT\"],"
+                + "\"priceCents\":" + priceCents + ",\"quantityLimit\":" + quantityLimit + ","
+                + "\"reservedCount\":" + reservedCount + ","
+                + "\"availableQuantity\":" + availableQuantity + ","
+                + "\"status\":\"ACTIVE\",\"windowIds\":[\"w1\"],"
+                + "\"customizationGroups\":[],\"version\":1}";
     }
 }

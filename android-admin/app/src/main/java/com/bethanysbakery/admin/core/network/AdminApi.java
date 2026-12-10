@@ -31,7 +31,9 @@ import retrofit2.http.Body;
 import retrofit2.http.Query;
 import retrofit2.http.Multipart;
 import retrofit2.http.Part;
+import retrofit2.http.Streaming;
 import okhttp3.MultipartBody;
+import okhttp3.ResponseBody;
 
 /**
  * Admin API contract (docs/api/openapi.yaml: Admin Auth, Admin Devices, Admin Menus, Admin Notifications).
@@ -119,6 +121,12 @@ public interface AdminApi {
     @PUT("offerings/{offeringId}")
     Call<Offering> updateOffering(@Path("offeringId") String offeringId, @Body OfferingWrite offering);
 
+    @GET("offerings/{offeringId}")
+    Call<Offering> getOffering(@Path("offeringId") String offeringId);
+
+    @DELETE("offerings/{offeringId}")
+    Call<Void> cancelOffering(@Path("offeringId") String offeringId);
+
     // --- Admin Notifications ---
 
     @POST("notifications/recipient-preview")
@@ -149,4 +157,8 @@ public interface AdminApi {
 
     @DELETE("media/{mediaId}")
     Call<Void> deleteMedia(@Path("mediaId") String mediaId);
+
+    @Streaming
+    @GET("/api/v1/media/{mediaId}")
+    Call<ResponseBody> getMedia(@Path("mediaId") String mediaId, @Query("size") Integer size);
 }

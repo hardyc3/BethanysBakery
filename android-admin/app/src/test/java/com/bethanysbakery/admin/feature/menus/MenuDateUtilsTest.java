@@ -54,4 +54,21 @@ class MenuDateUtilsTest {
         assertTrue(MenuDateUtils.deriveWindows(
                 date, LocalTime.of(9, 0), LocalTime.of(12, 0), 0, 6).isEmpty());
     }
+
+    @Test
+    void orderCutoffIsTwelveHoursBeforePickupStart() {
+        assertEquals("2026-11-20T04:00:00Z",
+                MenuDateUtils.orderCutoffAt("2026-11-20T16:00:00Z"));
+    }
+
+    @Test
+    void orderCutoffSubtractsDomainHoursAcrossDstStart() {
+        assertEquals("2026-03-07T21:00:00Z",
+                MenuDateUtils.orderCutoffAt("2026-03-08T09:00:00Z"));
+    }
+
+    @Test
+    void orderCutoffReturnsNullForInvalidInstant() {
+        assertEquals(null, MenuDateUtils.orderCutoffAt("not-an-instant"));
+    }
 }
