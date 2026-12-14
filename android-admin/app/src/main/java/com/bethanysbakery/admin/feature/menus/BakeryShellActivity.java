@@ -35,7 +35,8 @@ public final class BakeryShellActivity extends FragmentActivity {
 
     @Inject AuthRepository session;
 
-    private int currentTab = TAB_OVERVIEW;
+    private int currentTab = -1;
+    private String requestedOrdersDate;
     private FrameLayout container;
     private LinearLayout bottomNav;
     private Button[] tabButtons = new Button[3];
@@ -83,15 +84,27 @@ public final class BakeryShellActivity extends FragmentActivity {
                 break;
             case TAB_ORDERS:
                 fragment = new OrdersFragment();
+                if (requestedOrdersDate != null) {
+                    Bundle args = new Bundle();
+                    args.putString(OrdersFragment.ARG_DATE, requestedOrdersDate);
+                    fragment.setArguments(args);
+                    requestedOrdersDate = null;
+                }
                 break;
             case TAB_OVERVIEW:
             default:
                 fragment = new OverviewFragment();
                 break;
         }
+
         FragmentTransaction tx = getSupportFragmentManager().beginTransaction();
         tx.replace(R.id.container, fragment);
         tx.commitAllowingStateLoss();
+    }
+
+    public void showOrders(String date) {
+        requestedOrdersDate = date;
+        switchTab(TAB_ORDERS);
     }
 
     private void updateTabButtonStates() {

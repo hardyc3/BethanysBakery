@@ -13,6 +13,7 @@ import com.bethanysbakery.admin.feature.menus.MenuSummary;
 import com.bethanysbakery.admin.feature.menus.MenuWrite;
 import com.bethanysbakery.admin.feature.menus.NotificationRecipientPreview;
 import com.bethanysbakery.admin.feature.menus.NotificationRecipientPreviewRequest;
+import com.bethanysbakery.admin.feature.menus.OrderModels;
 import com.bethanysbakery.admin.feature.menus.Offering;
 import com.bethanysbakery.admin.feature.menus.OfferingWrite;
 import com.bethanysbakery.admin.feature.menus.PickupWindow;
@@ -131,6 +132,49 @@ public interface AdminApi {
 
     @POST("notifications/recipient-preview")
     Call<NotificationRecipientPreview> previewNotificationRecipients(@Body NotificationRecipientPreviewRequest request);
+
+    // --- Admin Orders ---
+
+    @GET("orders")
+    Call<OrderModels.OrderList> listAdminOrders(@Query("date") String date,
+                                                @Query("status") String status,
+                                                @Query("paymentStatus") String paymentStatus,
+                                                @Query("page") Integer page,
+                                                @Query("size") Integer size);
+
+    @GET("orders/{orderId}")
+    Call<OrderModels.AdminOrder> getAdminOrder(@Path("orderId") String orderId);
+
+    @POST("orders/{orderId}/accept")
+    Call<OrderModels.AdminOrder> acceptOrder(@Path("orderId") String orderId);
+
+    @POST("orders/{orderId}/reject")
+    Call<OrderModels.AdminOrder> rejectOrder(@Path("orderId") String orderId,
+                                             @Body OrderModels.ReasonRequest request);
+
+    @POST("orders/{orderId}/ready")
+    Call<OrderModels.AdminOrder> markOrderReady(@Path("orderId") String orderId);
+
+    @POST("orders/{orderId}/completed")
+    Call<OrderModels.AdminOrder> markOrderCompleted(@Path("orderId") String orderId);
+
+    @POST("orders/{orderId}/cancel")
+    Call<OrderModels.AdminOrder> cancelAdminOrder(@Path("orderId") String orderId,
+                                                  @Body OrderModels.ReasonRequest request);
+
+    @POST("orders/{orderId}/delay")
+    Call<Void> notifyOrderDelayed(@Path("orderId") String orderId,
+                                  @Body OrderModels.DelayRequest request);
+
+    @PUT("orders/{orderId}/payment")
+    Call<OrderModels.AdminOrder> updateOrderPayment(@Path("orderId") String orderId,
+                                                   @Body OrderModels.PaymentUpdateRequest request);
+
+    @GET("summary")
+    Call<OrderModels.AdminSummary> getAdminSummary(@Query("date") String date);
+
+    @GET("bake-list")
+    Call<OrderModels.BakeList> getBakeList(@Query("date") String date);
 
     // --- Admin Catalog ---
 

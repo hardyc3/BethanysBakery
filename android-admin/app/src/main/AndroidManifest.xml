@@ -67,6 +67,12 @@
             android:name=".feature.menus.RecipientPreviewActivity"
             android:exported="false" />
         <activity
+            android:name=".feature.menus.OrderDetailActivity"
+            android:exported="false" />
+        <activity
+            android:name=".feature.menus.BakeListActivity"
+            android:exported="false" />
+        <activity
             android:name=".feature.catalog.CatalogActivity"
             android:exported="false" />
     </application>
