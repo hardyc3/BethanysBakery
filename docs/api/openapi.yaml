@@ -1219,6 +1219,21 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/BakeList' }
 
+  /admin/v1/summary:
+    get:
+      tags: [Admin Orders]
+      operationId: getAdminSummary
+      summary: Order counts for a bake date
+      security: [{ adminBearer: [], deviceApiKey: [] }]
+      parameters:
+        - { name: date, in: query, required: true, schema: { type: string, format: date } }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminSummary' }
+
   /admin/v1/notifications:
     get:
       tags: [Admin Notifications]

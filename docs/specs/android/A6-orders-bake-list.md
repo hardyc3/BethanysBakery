@@ -131,3 +131,16 @@ Overview and pickup-orders flows match design and enable day-of operations: moni
 - S9 dummy image smoke seeding uses API-only calls with fixed device key `dummy-device-key`, admin `admin@dummy.local` / `DummyAdmin!234`, TOTP secret `JBSWY3DPEHPK3PXP`, and customer OTP `123456`. CSRF token comes from `GET /api/v1/auth/csrf`; no database or provider access.
 - A8 adds push deep links to orders.
 - Ensure filter labels ("To prep"/"Ready") map explicitly to backend statuses in implementation/spec updates if enums differ.
+
+## Deferred / follow-up items (recorded per A6 quality gate)
+
+The following MINOR gaps do not block A6 completion. Route to A7 or a follow-up phase once the Android SDK/build is available for verification:
+
+1. **No automatic polling.** Manual refresh only; A6 scopes task 6 to manual refresh. Clients poll order status per architecture — implement polling/SwipeRefresh in A7 or a follow-up. (`OrdersFragment.java:62,72`; `BakeListActivity.java:46`)
+2. **Order-card badges combined into one line.** Payment and prep/status rendered as a single `TextView` ("Payment pending · To prepare") rather than separate badges. UI nit only. (`OrdersFragment.java:176-178`)
+3. **Instrumented tests are layout-ID-only.** `OrdersScreenLayoutTest` asserts view IDs exist but does not exercise chips/slots/cards/actions, confirmations, error states, or recipient count chip. Behavioral instrumented View/security tests deferred until SDK available. (`androidTest/.../OrdersScreenLayoutTest.java`)
+4. **No accessibility tests.** Test plan lists Accessibility (badges, action labels, readable kitchen/ops layout); none exist. Deferred until SDK available.
+5. **No money-formatting unit test.** `money()` is private in `OrdersFragment` and `OrderDetailActivity`; extract to a shared util and test once build can run.
+6. **Preview pending state lost on rotation.** `pendingAction`/`pendingOrder` (and detail `pendingReason`) are plain fields, not saved/restored across config changes. Save in instance state once build can verify.
+
+Fixed in this gate: opaque 409 check in `OrdersViewModel` → `isConflict()` helper; expanded MockWebServer coverage (detail, complete, cancel, unpaid, paging); added `OrdersViewModelUiStateTest` and `OrderModelsSerializationTest`.
