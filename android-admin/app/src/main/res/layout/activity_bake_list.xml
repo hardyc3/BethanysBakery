@@ -42,6 +42,21 @@
             android:accessibilityLiveRegion="polite"
             android:textColor="#8B1E1E" />
 
+        <Button
+            android:id="@+id/bakeListReminder"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/send_reminder_now" />
+
+        <TextView
+            android:id="@+id/bakeListReminderStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:accessibilityLiveRegion="polite"
+            android:textColor="#6B3F2A"
+            android:textSize="13sp" />
+
         <TextView
             android:id="@+id/bakeOrderCount"
             android:layout_width="match_parent"

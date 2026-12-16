@@ -23,8 +23,9 @@ import javax.inject.Inject;
 import dagger.hilt.android.AndroidEntryPoint;
 
 /**
- * Main shell after sign-in. Bottom navigation: Overview / Menus / Orders. Each tab is a fragment
- * swapped into the container. The shell owns session validity and routes to login on sign-out.
+ * Main shell after sign-in. Bottom navigation: Overview / Menus / Orders / Settings. Each tab is a
+ * fragment swapped into the container. The shell owns session validity and routes to login on
+ * sign-out.
  */
 @AndroidEntryPoint
 public final class BakeryShellActivity extends FragmentActivity {
@@ -32,6 +33,7 @@ public final class BakeryShellActivity extends FragmentActivity {
     private static final int TAB_OVERVIEW = 0;
     private static final int TAB_MENUS = 1;
     private static final int TAB_ORDERS = 2;
+    private static final int TAB_SETTINGS = 3;
 
     @Inject AuthRepository session;
 
@@ -39,7 +41,7 @@ public final class BakeryShellActivity extends FragmentActivity {
     private String requestedOrdersDate;
     private FrameLayout container;
     private LinearLayout bottomNav;
-    private Button[] tabButtons = new Button[3];
+    private Button[] tabButtons = new Button[4];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -51,10 +53,12 @@ public final class BakeryShellActivity extends FragmentActivity {
         tabButtons[TAB_OVERVIEW] = findViewById(R.id.tabOverview);
         tabButtons[TAB_MENUS] = findViewById(R.id.tabMenus);
         tabButtons[TAB_ORDERS] = findViewById(R.id.tabOrders);
+        tabButtons[TAB_SETTINGS] = findViewById(R.id.tabSettings);
 
         tabButtons[TAB_OVERVIEW].setOnClickListener(v -> switchTab(TAB_OVERVIEW));
         tabButtons[TAB_MENUS].setOnClickListener(v -> switchTab(TAB_MENUS));
         tabButtons[TAB_ORDERS].setOnClickListener(v -> switchTab(TAB_ORDERS));
+        tabButtons[TAB_SETTINGS].setOnClickListener(v -> switchTab(TAB_SETTINGS));
 
         if (savedInstanceState == null) {
             switchTab(TAB_OVERVIEW);
@@ -90,6 +94,9 @@ public final class BakeryShellActivity extends FragmentActivity {
                     fragment.setArguments(args);
                     requestedOrdersDate = null;
                 }
+                break;
+            case TAB_SETTINGS:
+                fragment = new SettingsFragment();
                 break;
             case TAB_OVERVIEW:
             default:

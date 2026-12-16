@@ -127,7 +127,8 @@ class AdminOrderRepositoryTest {
 
         RecordedRequest request = server.takeRequest();
         assertEquals("POST", request.getMethod());
-        assertEquals("/admin/v1/notifications/recipient-preview", request.getTarget());
+        assertEquals("/admin/v1/notifications/recipient-preview?page=0&size=20",
+                request.getTarget());
         assertEquals("{\"eventType\":\"ORDER_READY\",\"entityType\":\"ORDER\","
                 + "\"entityId\":\"order-1\"}", request.getBody().utf8());
     }

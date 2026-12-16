@@ -71,4 +71,30 @@ class MenuDateUtilsTest {
     void orderCutoffReturnsNullForInvalidInstant() {
         assertEquals(null, MenuDateUtils.orderCutoffAt("not-an-instant"));
     }
+
+    @Test
+    void defaultNotifyAtIsFourDaysBeforeFirstBakeAtNineDenver() {
+        assertEquals("2026-11-16T16:00:00Z",
+                MenuDateUtils.defaultNotifyAt(LocalDate.of(2026, 11, 20)));
+        assertEquals("2026-07-16T15:00:00Z",
+                MenuDateUtils.defaultNotifyAt(LocalDate.of(2026, 7, 20)));
+        assertEquals(null, MenuDateUtils.defaultNotifyAt(null));
+    }
+
+    @Test
+    void defaultNotifyAtHandlesDstBoundaryBakeDate() {
+        // 2026-03-08 is the US DST start; four days earlier is still MST.
+        assertEquals("2026-03-04T16:00:00Z",
+                MenuDateUtils.defaultNotifyAt(LocalDate.of(2026, 3, 8)));
+    }
+
+    @Test
+    void formatDenverDateTimeLabelsMountainTime() {
+        assertEquals("Nov 16, 2026 9:00 AM MT",
+                MenuDateUtils.formatDenverDateTime("2026-11-16T16:00:00Z"));
+        assertEquals("Jul 16, 2026 9:00 AM MT",
+                MenuDateUtils.formatDenverDateTime("2026-07-16T15:00:00Z"));
+        assertEquals("not-an-instant",
+                MenuDateUtils.formatDenverDateTime("not-an-instant"));
+    }
 }

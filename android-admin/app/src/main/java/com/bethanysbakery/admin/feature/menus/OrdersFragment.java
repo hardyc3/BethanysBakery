@@ -18,6 +18,7 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
 import com.bethanysbakery.admin.core.network.ApiError;
+import com.bethanysbakery.admin.feature.notifications.RecipientPreviewActivity;
 
 import dagger.hilt.android.AndroidEntryPoint;
 
@@ -227,7 +228,7 @@ public class OrdersFragment extends Fragment {
         pendingAction = action;
         pendingOrder = order;
         viewModel.preview(action == OrdersViewModel.Action.ACCEPT
-                ? "ORDER_ACCEPTED" : "ORDER_READY", order.id);
+                ? "ORDER_ACCEPTED" : "ORDER_READY", "ORDER", order.id);
     }
 
     private void renderPreview(OrdersViewModel.PreviewState result) {
@@ -237,27 +238,44 @@ public class OrdersFragment extends Fragment {
         }
         if (result.error != null) {
             statusText.setText(errorMessage(result.error));
+            pendingAction = null;
+            pendingOrder = null;
             return;
         }
         if (result.preview == null || pendingAction == null || pendingOrder == null) return;
         NotificationRecipientPreview preview = result.preview;
+        OrdersViewModel.Action action = pendingAction;
+        OrderModels.AdminOrder order = pendingOrder;
+        pendingAction = null;
+        pendingOrder = null;
+        RecipientChannelCounts counts = preview.channelCounts;
+        StringBuilder confirmation = new StringBuilder(getString(
+                R.string.order_notification_channels, preview.customerCount,
+                counts == null ? 0 : counts.email, counts == null ? 0 : counts.sms));
+        confirmation.append("\n").append(getString(R.string.orders_notification_note));
+        if (preview.asOf != null) {
+            confirmation.append("\n\n").append(getString(R.string.recipients_as_of_note,
+                    MenuDateUtils.formatDenverDateTime(preview.asOf)));
+        }
         AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.preview_notification_title, preview.eventType))
-                .setMessage(getString(R.string.recipient_preview_count,
-                        preview.customerCount, preview.eventType)
-                        + "\n" + getString(R.string.orders_notification_note))
+                .setTitle(getString(R.string.preview_notification_title,
+                        preview.eventType == null ? ""
+                                : preview.eventType.replace('_', ' ')))
+                .setMessage(confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.preview_masked_recipients, (ignored, which) ->
-                        openRecipientPreview(preview))
+                        openRecipientPreview(preview, order.id))
                 .setPositiveButton(R.string.confirm_action, (ignored, which) ->
-                        viewModel.execute(pendingAction, pendingOrder, null))
+                        viewModel.execute(action, order, null))
                 .create();
         dialog.show();
     }
 
-    private void openRecipientPreview(NotificationRecipientPreview preview) {
+    private void openRecipientPreview(NotificationRecipientPreview preview, String orderId) {
         Intent intent = new Intent(requireContext(), RecipientPreviewActivity.class);
-        intent.putExtra("preview", preview);
+        intent.putExtra(RecipientPreviewActivity.EXTRA_EVENT_TYPE, preview.eventType);
+        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_TYPE, "ORDER");
+        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_ID, orderId);
         startActivity(intent);
     }
 

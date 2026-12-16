@@ -11,6 +11,7 @@ IMAGE="bethanys-bakery-dummy:a1"
 CONTAINER="bb-dummy-a1-$$"
 API_PORT="${API_PORT:-8080}"
 MGMT_PORT="${MGMT_PORT:-9090}"
+BIND_ADDR="${BIND_ADDR:-127.0.0.1}"
 API_BASE="http://127.0.0.1:${API_PORT}"
 MGMT_BASE="http://127.0.0.1:${MGMT_PORT}"
 COOKIES="$(mktemp)"
@@ -80,10 +81,10 @@ header_value() {
 echo "Building S9 dummy image from $SERVER_DIR"
 (cd "$SERVER_DIR" && docker build --target dummy -t "$IMAGE" .)
 
-echo "Starting loopback-only dummy container"
+echo "Starting dummy container on ${BIND_ADDR}"
 docker run -d --rm --name "$CONTAINER" \
-  -p "127.0.0.1:${API_PORT}:8080" \
-  -p "127.0.0.1:${MGMT_PORT}:9090" \
+  -p "${BIND_ADDR}:${API_PORT}:8080" \
+  -p "${BIND_ADDR}:${MGMT_PORT}:9090" \
   "$IMAGE" >/dev/null
 
 echo "Waiting for readiness"
@@ -183,7 +184,15 @@ curl -fsS "$API_BASE/admin/v1/orders/$order_id" "${admin_headers[@]}" >/dev/null
 preview="$(curl -fsS -X POST "$API_BASE/admin/v1/notifications/recipient-preview?page=0&size=20" \
   "${admin_headers[@]}" -H 'Content-Type: application/json' \
   -d "{\"eventType\":\"MENU_PUBLISHED\",\"entityType\":\"MENU\",\"entityId\":$(json_string "$menu_id")}")"
+[ "$(field .eventType "$preview")" = "MENU_PUBLISHED" ] || { echo "Unexpected preview event" >&2; exit 1; }
+[ "$(field .customerCount "$preview")" -ge 1 ] || { echo "Preview returned no recipients" >&2; exit 1; }
 field .items "$preview" >/dev/null
+queue="$(curl -fsS "$API_BASE/admin/v1/notifications?status=QUEUED&page=0&size=20" \
+  "${admin_headers[@]}")"
+field .items "$queue" >/dev/null
+reminder_status="$(curl -sS -o /dev/null -w '%{http_code}' -X POST \
+  "$API_BASE/admin/v1/menu-dates/$date_id/remind" "${admin_headers[@]}")"
+[ "$reminder_status" = "202" ] || { echo "Reminder returned $reminder_status" >&2; exit 1; }
 
 if [ "${API_ONLY:-0}" = "1" ]; then
   echo "API-only mode: S9 seed verified; skipping Android install/instrumentation (no adb required)"
@@ -200,11 +209,17 @@ adb install -r -t "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk" >/dev
 adb install -r -t "$ANDROID_DIR/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
 
 echo "Running app-side authenticated round-trip"
-adb shell am instrument -w \
+instrument_output="$(adb shell am instrument -w \
   -e class com.bethanysbakery.admin.core.network.S9DummyFunctionalTest \
   -e apiUrl "$android_api_url" \
   -e deviceKey "$DEVICE_KEY" \
   -e adminToken "$admin_token" \
-  com.bethanysbakery.admin.test/androidx.test.runner.AndroidJUnitRunner
+  -e menuId "$menu_id" \
+  com.bethanysbakery.admin.test/androidx.test.runner.AndroidJUnitRunner || true)"
+printf '%s\n' "$instrument_output"
+if ! grep -q 'OK (' <<<"$instrument_output"; then
+  echo "Instrumentation did not report success" >&2
+  exit 1
+fi
 
 echo "A1 S9 functional test passed"

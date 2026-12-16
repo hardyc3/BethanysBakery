@@ -18,11 +18,9 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
 import com.bethanysbakery.admin.core.network.ApiError;
+import com.bethanysbakery.admin.feature.notifications.RecipientPreviewActivity;
 import android.text.InputFilter;
 import java.util.Locale;
-import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 
 import dagger.hilt.android.AndroidEntryPoint;
 
@@ -198,7 +196,7 @@ public final class OrderDetailActivity extends ComponentActivity {
         pendingAction = action;
         pendingOrder = order;
         pendingReason = reason;
-        viewModel.preview(eventType(action), order.id);
+        viewModel.preview(eventType(action), "ORDER", order.id);
     }
 
     private void renderPreview(OrdersViewModel.PreviewState result) {
@@ -208,26 +206,58 @@ public final class OrderDetailActivity extends ComponentActivity {
         }
         if (result.error != null) {
             status.setText(errorText(result.error));
+            pendingAction = null;
+            pendingOrder = null;
+            pendingReason = null;
             return;
         }
         if (result.preview == null || pendingAction == null || pendingOrder == null) return;
         NotificationRecipientPreview preview = result.preview;
-        String confirmation = getString(R.string.recipient_preview_count,
-                preview.customerCount, preview.eventType);
-        if (pendingAction == OrdersViewModel.Action.READY) {
-            confirmation += "\n" + getString(R.string.orders_notification_note);
+        OrdersViewModel.Action action = pendingAction;
+        OrderModels.AdminOrder order = pendingOrder;
+        String reason = pendingReason;
+        pendingAction = null;
+        pendingOrder = null;
+        pendingReason = null;
+
+        RecipientChannelCounts counts = preview.channelCounts;
+        StringBuilder confirmation = new StringBuilder();
+        confirmation.append(getString(R.string.order_notification_channels,
+                preview.customerCount, counts == null ? 0 : counts.email,
+                counts == null ? 0 : counts.sms));
+        if (action == OrdersViewModel.Action.READY) {
+            confirmation.append("\n").append(getString(R.string.orders_notification_note));
+        } else if (action == OrdersViewModel.Action.DELAY) {
+            confirmation.append("\n").append(getString(R.string.delay_preview_note));
+            if (reason != null) {
+                confirmation.append("\n").append(getString(R.string.delay_reason_display,
+                        reason));
+            }
+        } else if (action == OrdersViewModel.Action.REJECT) {
+            confirmation.append("\n").append(getString(R.string.reject_warning));
+            if (reason != null) {
+                confirmation.append("\n").append(getString(R.string.reject_reason_display,
+                        reason));
+            }
+        }
+        if (preview.asOf != null) {
+            confirmation.append("\n\n").append(getString(R.string.recipients_as_of_note,
+                    MenuDateUtils.formatDenverDateTime(preview.asOf)));
         }
         new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.preview_notification_title, preview.eventType))
+                .setTitle(getString(R.string.preview_notification_title,
+                        preview.eventType == null ? "" : preview.eventType.replace('_', ' ')))
                 .setMessage(confirmation)
                 .setNegativeButton(android.R.string.cancel, null)
                 .setNeutralButton(R.string.preview_masked_recipients, (dialog, which) -> {
                     Intent intent = new Intent(this, RecipientPreviewActivity.class);
-                    intent.putExtra("preview", preview);
+                    intent.putExtra(RecipientPreviewActivity.EXTRA_EVENT_TYPE, preview.eventType);
+                    intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_TYPE, "ORDER");
+                    intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_ID, order.id);
                     startActivity(intent);
                 })
                 .setPositiveButton(R.string.confirm_action, (dialog, which) ->
-                        viewModel.execute(pendingAction, pendingOrder, pendingReason))
+                        viewModel.execute(action, order, reason))
                 .show();
     }
 
@@ -269,12 +299,7 @@ public final class OrderDetailActivity extends ComponentActivity {
     }
 
     private String formatTimestamp(String value) {
-        try {
-            return DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a", Locale.US)
-                    .withZone(ZoneId.of("America/Denver")).format(Instant.parse(value));
-        } catch (RuntimeException ignored) {
-            return value;
-        }
+        return MenuDateUtils.formatDenverDateTime(value);
     }
 
     private void addReason(String reason) {

@@ -196,6 +196,27 @@ class MenuEditorViewModelTest {
         assertEquals("/menus/m1/publish", request.getTarget());
         JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
         assertEquals(true, body.get("notificationEnabled").getAsBoolean());
+        assertFalse(body.has("notifyAt"), "untouched default must omit notifyAt");
+    }
+
+    @Test
+    void publishSendsExplicitNotifyAtAndDisabledFlag() throws Exception {
+        viewModel.setNotificationEnabled(false);
+        viewModel.setNotifyAt("2026-11-16T16:00:00Z");
+        enqueue(200,
+                "{\"id\":\"m1\",\"title\":\"Weekly menu\",\"status\":\"PUBLISHED\","
+                        + "\"notificationEnabled\":false,\"dates\":[],\"version\":2}");
+
+        viewModel.publish();
+
+        MenuEditorViewModel.EditorUiState state = viewModel.getLastState();
+        assertNotNull(state);
+        assertEquals("Menu published. Customers were not notified.", state.saveMessage);
+
+        RecordedRequest request = server.takeRequest();
+        JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
+        assertEquals(false, body.get("notificationEnabled").getAsBoolean());
+        assertEquals("2026-11-16T16:00:00Z", body.get("notifyAt").getAsString());
     }
 
     @Test
@@ -568,11 +589,53 @@ class MenuEditorViewModelTest {
         assertEquals(2, state.recipientPreview.channelCounts.sms);
 
         RecordedRequest request = server.takeRequest();
-        assertEquals("/notifications/recipient-preview", request.getTarget());
+        assertEquals("/notifications/recipient-preview?page=0&size=20", request.getTarget());
         JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
         assertEquals("MENU_PUBLISHED", body.get("eventType").getAsString());
         assertEquals("MENU", body.get("entityType").getAsString());
         assertEquals("m1", body.get("entityId").getAsString());
+    }
+
+    @Test
+    void previewMenuCancellationUsesMenuCancelledEvent() throws Exception {
+        enqueue(200,
+                "{\"eventType\":\"MENU_CANCELLED\",\"asOf\":\"2026-11-12T09:00:00Z\","
+                        + "\"customerCount\":3,\"channelCounts\":{\"email\":3,\"sms\":0},"
+                        + "\"items\":[],\"page\":0,\"size\":20,\"total\":3}");
+
+        viewModel.previewMenuCancellation();
+
+        MenuEditorViewModel.CancelPreviewState state = viewModel.getLastCancelPreview();
+        assertNotNull(state);
+        assertFalse(state.loading);
+        assertFalse(state.forDate);
+        assertEquals("m1", state.entityId);
+        assertNotNull(state.preview);
+        assertEquals(3, state.preview.customerCount);
+        assertNull(state.error);
+
+        RecordedRequest request = server.takeRequest();
+        assertEquals("/notifications/recipient-preview?page=0&size=20", request.getTarget());
+        JsonObject body = JsonParser.parseString(request.getBody().utf8()).getAsJsonObject();
+        assertEquals("MENU_CANCELLED", body.get("eventType").getAsString());
+        assertEquals("MENU", body.get("entityType").getAsString());
+        assertEquals("m1", body.get("entityId").getAsString());
+    }
+
+    @Test
+    void cancellationPreviewFailureBlocksConfirmation() throws Exception {
+        enqueue(500,
+                "{\"type\":\"about:blank\",\"title\":\"Preview unavailable\","
+                        + "\"status\":500,\"detail\":\"Recipient service down\"}");
+
+        viewModel.previewMenuCancellation();
+
+        MenuEditorViewModel.CancelPreviewState state = viewModel.getLastCancelPreview();
+        assertNotNull(state);
+        assertFalse(state.loading);
+        assertNull(state.preview);
+        assertNotNull(state.error);
+        assertEquals(500, state.error.getStatus());
     }
 
     @Test

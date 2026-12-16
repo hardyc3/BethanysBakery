@@ -19,6 +19,7 @@ import com.bethanysbakery.admin.feature.menus.OfferingWrite;
 import com.bethanysbakery.admin.feature.menus.PickupWindow;
 import com.bethanysbakery.admin.feature.menus.PickupWindowWrite;
 import com.bethanysbakery.admin.feature.menus.PublishMenuRequest;
+import com.bethanysbakery.admin.feature.notifications.NotificationModels;
 
 import java.util.List;
 
@@ -104,6 +105,9 @@ public interface AdminApi {
     @POST("menu-dates/{menuDateId}/cancel")
     Call<MenuDate> cancelMenuDate(@Path("menuDateId") String menuDateId, @Body CancelMenuDateRequest request);
 
+    @POST("menu-dates/{menuDateId}/remind")
+    Call<Void> sendMenuDateReminder(@Path("menuDateId") String menuDateId);
+
     @POST("menu-dates/{menuDateId}/pickup-windows")
     Call<PickupWindow> createPickupWindow(@Path("menuDateId") String menuDateId, @Body PickupWindowWrite window);
 
@@ -131,7 +135,19 @@ public interface AdminApi {
     // --- Admin Notifications ---
 
     @POST("notifications/recipient-preview")
-    Call<NotificationRecipientPreview> previewNotificationRecipients(@Body NotificationRecipientPreviewRequest request);
+    Call<NotificationRecipientPreview> previewNotificationRecipients(
+            @Body NotificationRecipientPreviewRequest request,
+            @Query("page") Integer page,
+            @Query("size") Integer size);
+
+    @GET("notifications")
+    Call<NotificationModels.NotificationList> listNotifications(@Query("status") String status,
+                                                                @Query("page") Integer page,
+                                                                @Query("size") Integer size);
+
+    @POST("notifications/{notificationId}/retry")
+    Call<NotificationModels.NotificationItem> retryNotification(
+            @Path("notificationId") String notificationId);
 
     // --- Admin Orders ---
 

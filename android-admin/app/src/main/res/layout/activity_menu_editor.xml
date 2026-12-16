@@ -237,7 +237,7 @@
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="8dp"
-                        android:text="Cancel this baking day" />
+                        android:text="@string/cancel_date" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>
@@ -276,8 +276,45 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:hint="@string/notify_at"
-                android:inputType="text" />
+                android:clickable="true"
+                android:cursorVisible="false"
+                android:focusable="false"
+                android:hint="@string/notify_at_hint"
+                android:inputType="none" />
+
+            <TextView
+                android:id="@+id/notificationDefault"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="#6B3F2A"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/useDefaultNotifyAt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/use_server_default"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/notificationState"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/noResendHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/notification_no_resend_help"
+                android:textColor="#6B3F2A"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/previewRecipientsButton"

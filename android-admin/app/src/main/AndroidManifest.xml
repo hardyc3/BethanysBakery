@@ -64,7 +64,10 @@
             android:name=".feature.menus.OfferingActivity"
             android:exported="false" />
         <activity
-            android:name=".feature.menus.RecipientPreviewActivity"
+            android:name=".feature.notifications.RecipientPreviewActivity"
+            android:exported="false" />
+        <activity
+            android:name=".feature.notifications.NotificationQueueActivity"
             android:exported="false" />
         <activity
             android:name=".feature.menus.OrderDetailActivity"
