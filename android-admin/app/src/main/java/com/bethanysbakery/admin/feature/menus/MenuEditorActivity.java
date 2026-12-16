@@ -429,6 +429,13 @@ public final class MenuEditorActivity extends ComponentActivity {
             StringBuilder chip = new StringBuilder();
             chip.append(getString(R.string.preview_event_label,
                     eventLabel(preview.eventType)));
+            String scheduledAt = state.notifyAt != null ? state.notifyAt : MenuDateUtils.defaultNotifyAt(firstBake);
+            if (scheduledAt != null) {
+                chip.append('\n').append(getString(R.string.publish_confirmation_at,
+                        MenuDateUtils.formatDenverDateTime(scheduledAt)));
+            } else {
+                chip.append('\n').append(getString(R.string.publish_confirmation_now));
+            }
             chip.append('\n').append(getString(R.string.recipients_channel_breakdown,
                     preview.customerCount, counts == null ? 0 : counts.email,
                     counts == null ? 0 : counts.sms));

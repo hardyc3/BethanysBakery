@@ -18,7 +18,6 @@ import androidx.lifecycle.ViewModelProvider;
 
 import com.bethanysbakery.admin.R;
 import com.bethanysbakery.admin.core.network.ApiError;
-import com.bethanysbakery.admin.feature.notifications.RecipientPreviewActivity;
 
 import dagger.hilt.android.AndroidEntryPoint;
 
@@ -248,35 +247,10 @@ public class OrdersFragment extends Fragment {
         OrderModels.AdminOrder order = pendingOrder;
         pendingAction = null;
         pendingOrder = null;
-        RecipientChannelCounts counts = preview.channelCounts;
-        StringBuilder confirmation = new StringBuilder(getString(
-                R.string.order_notification_channels, preview.customerCount,
-                counts == null ? 0 : counts.email, counts == null ? 0 : counts.sms));
-        confirmation.append("\n").append(getString(R.string.orders_notification_note));
-        if (preview.asOf != null) {
-            confirmation.append("\n\n").append(getString(R.string.recipients_as_of_note,
-                    MenuDateUtils.formatDenverDateTime(preview.asOf)));
-        }
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.preview_notification_title,
-                        preview.eventType == null ? ""
-                                : preview.eventType.replace('_', ' ')))
-                .setMessage(confirmation)
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.preview_masked_recipients, (ignored, which) ->
-                        openRecipientPreview(preview, order.id))
-                .setPositiveButton(R.string.confirm_action, (ignored, which) ->
-                        viewModel.execute(action, order, null))
-                .create();
-        dialog.show();
-    }
-
-    private void openRecipientPreview(NotificationRecipientPreview preview, String orderId) {
-        Intent intent = new Intent(requireContext(), RecipientPreviewActivity.class);
-        intent.putExtra(RecipientPreviewActivity.EXTRA_EVENT_TYPE, preview.eventType);
-        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_TYPE, "ORDER");
-        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_ID, orderId);
-        startActivity(intent);
+        com.bethanysbakery.admin.feature.notifications.NotificationPreviewUi.showOrderActionPreview(
+                requireContext(), preview, order.id,
+                getString(R.string.orders_notification_note),
+                () -> viewModel.execute(action, order, null));
     }
 
     private void openDetail(String orderId) {
