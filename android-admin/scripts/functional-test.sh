@@ -2,6 +2,8 @@
 set -euo pipefail
 
 # S9 dummy functional test for A1. Loops back to the host from an emulator via 10.0.2.2.
+# If the emulator cannot reach the Docker proxy, run with:
+#   BIND_ADDR=0.0.0.0 ANDROID_API_HOST=127.0.0.1 ./scripts/functional-test.sh
 # No registry, no DB access, no real pairing, no provider credentials.
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -12,6 +14,7 @@ CONTAINER="bb-dummy-a1-$$"
 API_PORT="${API_PORT:-8080}"
 MGMT_PORT="${MGMT_PORT:-9090}"
 BIND_ADDR="${BIND_ADDR:-127.0.0.1}"
+ANDROID_API_HOST="${ANDROID_API_HOST:-10.0.2.2}"
 API_BASE="http://127.0.0.1:${API_PORT}"
 MGMT_BASE="http://127.0.0.1:${MGMT_PORT}"
 COOKIES="$(mktemp)"
@@ -21,9 +24,13 @@ TOTP_SECRET="JBSWY3DPEHPK3PXP"
 DEVICE_KEY="dummy-device-key"
 CUSTOMER_EMAIL="customer@dummy.local"
 CUSTOMER_OTP="123456"
+REVERSE_PORT=""
 
 cleanup() {
   docker rm -f "$CONTAINER" >/dev/null 2>&1 || true
+  if [ -n "$REVERSE_PORT" ] && command -v adb >/dev/null 2>&1; then
+    adb reverse --remove "tcp:${REVERSE_PORT}" >/dev/null 2>&1 || true
+  fi
   rm -f "$COOKIES"
 }
 trap cleanup EXIT
@@ -200,13 +207,18 @@ if [ "${API_ONLY:-0}" = "1" ]; then
 fi
 
 echo "Building debug APKs with dummy device key (debug-only)"
-android_api_url="http://10.0.2.2:${API_PORT}/admin/v1/"
+android_api_url="http://${ANDROID_API_HOST}:${API_PORT}/admin/v1/"
 (cd "$ANDROID_DIR" && ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon)
 
 echo "Installing on connected Android device/emulator"
 adb get-state >/dev/null
 adb install -r -t "$ANDROID_DIR/app/build/outputs/apk/debug/app-debug.apk" >/dev/null
 adb install -r -t "$ANDROID_DIR/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk" >/dev/null
+if [ "$ANDROID_API_HOST" = "127.0.0.1" ] || [ "$ANDROID_API_HOST" = "localhost" ]; then
+  echo "Reversing device port ${API_PORT} to the host"
+  adb reverse "tcp:${API_PORT}" "tcp:${API_PORT}" >/dev/null
+  REVERSE_PORT="$API_PORT"
+fi
 
 echo "Running app-side authenticated round-trip"
 instrument_output="$(adb shell am instrument -w \
