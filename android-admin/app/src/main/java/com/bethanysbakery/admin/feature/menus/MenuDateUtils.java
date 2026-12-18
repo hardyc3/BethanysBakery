@@ -59,6 +59,28 @@ public final class MenuDateUtils {
         }
     }
 
+    /**
+     * Server default new-menu notification: first bake date minus four days at 09:00 Denver,
+     * returned as an ISO-8601 UTC instant string.
+     */
+    public static String defaultNotifyAt(LocalDate firstBakeDate) {
+        if (firstBakeDate == null) return null;
+        return firstBakeDate.minusDays(4).atTime(LocalTime.of(9, 0))
+                .atZone(DENVER).toInstant().toString();
+    }
+
+    /** Format an API instant as a readable America/Denver date and time with zone label. */
+    public static String formatDenverDateTime(String utcInstant) {
+        if (utcInstant == null || utcInstant.isEmpty()) return "";
+        try {
+            LocalDateTime local = toDenverLocal(utcInstant);
+            return local.format(DateTimeFormatter.ofPattern("MMM d, yyyy h:mm a"))
+                    + " MT";
+        } catch (DateTimeParseException e) {
+            return utcInstant;
+        }
+    }
+
     /** ISO-8601 UTC instant string -> LocalDateTime in Denver. */
     public static LocalDateTime toDenverLocal(String utcInstant) {
         if (utcInstant == null) return null;

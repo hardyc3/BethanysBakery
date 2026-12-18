@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:id="@+id/cancelWarning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/cancel_warning"
+        android:textColor="#8B1E1E"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/cancelRecipients"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:textSize="14sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/cancelRecipientNote"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="@string/cancel_recipient_note"
+        android:textColor="#6B3F2A"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/cancelReason"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:hint="@string/cancel_reason_hint"
+        android:inputType="textCapSentences|textMultiLine"
+        android:minLines="2" />
+
+    <CheckBox
+        android:id="@+id/cancelAcknowledgement"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/cancel_acknowledgement" />
+
+</LinearLayout>

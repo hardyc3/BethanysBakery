@@ -149,7 +149,12 @@ public final class MenuRepository {
 
     public ApiCallResult<NotificationRecipientPreview> previewNotificationRecipients(
             NotificationRecipientPreviewRequest request) {
-        return execute(() -> api.previewNotificationRecipients(request).execute(), false);
+        return previewNotificationRecipients(request, 0, 20);
+    }
+
+    public ApiCallResult<NotificationRecipientPreview> previewNotificationRecipients(
+            NotificationRecipientPreviewRequest request, int page, int size) {
+        return execute(() -> api.previewNotificationRecipients(request, page, size).execute(), false);
     }
 
     private static ApiError apiError(retrofit2.Response<?> response) {

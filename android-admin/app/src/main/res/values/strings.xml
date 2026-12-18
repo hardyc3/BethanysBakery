@@ -39,6 +39,7 @@
     <string name="nav_overview">Overview</string>
     <string name="nav_menus">Menus</string>
     <string name="nav_orders">Orders</string>
+    <string name="nav_settings">Settings</string>
     <string name="pickup_orders">Pickup orders</string>
     <string name="select_bake_date">Select bake date</string>
     <string name="refresh_orders">Refresh orders</string>
@@ -161,21 +162,58 @@
     <string name="publishing_sends_alert">Publishing sends a new-menu alert to subscribers.</string>
     <string name="notify_on">Notify customers on publish</string>
     <string name="notify_off">Do not notify on publish</string>
-    <string name="notify_at">Notify at</string>
+    <string name="notify_at_hint">Leave blank for the default: 4 days before the first bake at 9:00 AM MT</string>
+    <string name="use_server_default">Use server default</string>
+    <string name="preview_event_label">Event: %1$s</string>
+    <string name="publish_menu_body_on">Publishing makes this menu live and notifies subscribers.</string>
+    <string name="publish_menu_body_off">Publishing makes this menu live without notifying customers.</string>
+    <string name="publish_confirmation_count">%1$d customers will be notified · Email %2$d · SMS %3$d</string>
+    <string name="publish_confirmation_at">Scheduled for %1$s.</string>
+    <string name="publish_confirmation_now">Notification is queued to send now.</string>
+    <string name="notification_default_at">Default notification: %1$s</string>
+    <string name="notification_default_unavailable">Add a baking day to calculate the default notification time.</string>
     <string name="preview_recipients">Preview recipients</string>
-    <string name="recipients_will_be_notified">%d customers will be notified</string>
+    <string name="recipients_channel_breakdown">%1$d customers will be notified · Email %2$d · SMS %3$d</string>
+    <string name="recipients_as_of_note">Count as of %1$s. Recipients may change before a scheduled send.</string>
     <string name="view_recipients">View recipients</string>
     <string name="publish_changes">Publish changes</string>
     <string name="publish_menu_title">Publish menu?</string>
-    <string name="publish_menu_body">Publishing makes this menu live%s and notifies subscribers.</string>
+    <string name="notification_scheduled_label">Notification scheduled: %1$s</string>
+    <string name="notification_sent_label">Notification sent: %1$s</string>
+    <string name="notification_disabled_label">Customer notification is off for this menu.</string>
+    <string name="notification_no_resend_help">There is no resend action in this app. To announce this menu again, wait for a future update that adds resend.</string>
     <string name="cancel_menu_title">Cancel menu?</string>
-    <string name="cancel_menu_body">Cancelling removes the menu and notifies affected customers. This cannot be undone.</string>
     <string name="cancel_date_title">Cancel this baking day?</string>
-    <string name="cancel_date_body">Cancelling removes this baking day and notifies affected customers. This cannot be undone.</string>
     <string name="cancel_menu">Cancel menu</string>
+    <string name="cancel_date">Cancel baking day</string>
     <string name="cancel_confirm">Confirm cancel</string>
     <string name="cancel_reason_hint">Optional reason</string>
     <string name="cancel_reason_required">A reason is optional.</string>
+    <string name="cancel_warning">Active orders will be cancelled, inventory will be released, and affected customers will be notified. Refunds are manual.</string>
+    <string name="cancel_acknowledgement">I understand active orders will be cancelled and refunds are manual.</string>
+    <string name="cancel_ack_required">Acknowledge the cancellation consequences to continue.</string>
+    <string name="cancel_recipients">%1$d customers will be notified · Email %2$d · SMS %3$d</string>
+    <string name="cancel_preview_failed">Could not confirm the cancellation audience. Nothing was cancelled.</string>
+    <string name="cancel_recipient_note">Based on current preferences; recipients may change before the cancellation is sent.</string>
+
+    <!-- Reminder -->
+    <string name="send_reminder_now">Send day-before reminder now</string>
+    <string name="reminder_audience">Recipients are opted-in customers with no pending, accepted, ready, or completed order for this bake date.</string>
+    <string name="reminder_confirm_title">Send day-before reminder now?</string>
+    <string name="reminder_count">%1$d customers will get this reminder · Email %2$d · SMS %3$d</string>
+    <string name="reminder_already_sent">Reminder already sent %1$s. Duplicate sends are disabled.</string>
+    <string name="reminder_preview_loading">Loading reminder audience…</string>
+    <string name="reminder_preview_failed">Could not confirm the reminder audience. Nothing was sent.</string>
+    <string name="reminder_sending">Sending reminder…</string>
+    <string name="reminder_not_available">Reminder is available for a published bake date.</string>
+    <string name="view_reminder_recipients">View reminder recipients</string>
+
+    <!-- Order notification previews -->
+    <string name="delay_preview_note">Customer will be notified by their selected channels.</string>
+    <string name="delay_reason_display">Delay reason: %1$s</string>
+    <string name="reject_warning">Rejecting releases inventory, notifies the customer, and cannot be undone.</string>
+    <string name="reject_reason_display">Rejection reason: %1$s</string>
+    <string name="order_notification_channels">%1$d customers will be notified · Email %2$d · SMS %3$d</string>
 
     <!-- Sold out -->
     <string name="sold_out_note">When all %d are ordered, this item is automatically marked sold out for %s.</string>
@@ -186,8 +224,48 @@
     <string name="recipients_as_of">As of %s</string>
     <string name="recipients_total">Total: %d customers</string>
     <string name="recipients_channels">Email: %d  ·  SMS: %d</string>
-    <string name="recipients_change_note">Recipient count is a point-in-time preview and may change before scheduled send.</string>
+    <string name="recipients_change_note">Based on current preferences; recipients may change before a scheduled send.</string>
     <string name="recipient_unknown">Customer</string>
     <string name="recipient_no_channels">No channel</string>
     <string name="recipients_none">No recipients in this preview page.</string>
+    <string name="recipient_reasons">Suppressed or excluded: %1$s</string>
+    <string name="load_more_recipients">Load more recipients</string>
+    <string name="loading_more_recipients">Loading more recipients…</string>
+    <string name="recipient_preview_error">Could not load recipients. No action was taken.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_notifications">Notifications</string>
+    <string name="settings_notifications_summary">Delivery queue, failures, and retry</string>
+
+    <!-- Notification queue -->
+    <string name="notification_queue_title">Notifications</string>
+    <string name="notification_queue_refresh">Refresh</string>
+    <string name="notification_queue_pull_hint">Pull down to refresh.</string>
+    <string name="notification_filter_failed">Failed</string>
+    <string name="notification_filter_queued">Queued</string>
+    <string name="notification_filter_sent">Sent</string>
+    <string name="notification_filter_suppressed">Suppressed</string>
+    <string name="notification_queue_empty">No notifications in this state.</string>
+    <string name="notification_queue_loading">Loading notifications…</string>
+    <string name="notification_queue_load_more">Load more notifications</string>
+    <string name="notification_queue_loading_more">Loading more notifications…</string>
+    <string name="notification_queue_count">%1$d notifications</string>
+    <string name="notification_recipient_customer">Customer</string>
+    <string name="notification_recipient_admin">Admin</string>
+    <string name="notification_entity_order">Order %1$s</string>
+    <string name="notification_entity_menu">Menu %1$s</string>
+    <string name="notification_entity_menu_date">Bake date %1$s</string>
+    <string name="notification_attempts">Attempts: %1$d</string>
+    <string name="notification_last_error">Last error: %1$s</string>
+    <string name="notification_created">Created: %1$s</string>
+    <string name="notification_scheduled">Scheduled: %1$s</string>
+    <string name="notification_sent">Sent: %1$s</string>
+    <string name="notification_delivery_error">%1$s: %2$s</string>
+    <string name="notification_retry">Retry</string>
+    <string name="retry_notification_title">Retry notification?</string>
+    <string name="retry_notification_body">Requeue this notification for delivery? The server retries only failed or suppressed notifications.</string>
+    <string name="notification_retry_failed">Retry failed. Nothing was requeued.</string>
+    <string name="notification_open_order">Open order</string>
+    <string name="notification_open_menu">Open menu</string>
 </resources>

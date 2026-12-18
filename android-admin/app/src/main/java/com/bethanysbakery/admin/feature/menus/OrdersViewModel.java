@@ -112,15 +112,30 @@ public final class OrdersViewModel extends ViewModel {
 
     public static final class BakeListState {
             public final OrderModels.BakeList bakeList;
+            public final MenuDate menuDate;
             public final ApiError error;
             public final boolean loading;
             public final String date;
 
-            BakeListState(OrderModels.BakeList bakeList, ApiError error, boolean loading, String date) {
+            BakeListState(OrderModels.BakeList bakeList, MenuDate menuDate, ApiError error,
+                          boolean loading, String date) {
                 this.bakeList = bakeList;
+                this.menuDate = menuDate;
                 this.error = error;
                 this.loading = loading;
                 this.date = date;
+        }
+    }
+
+    public static final class ReminderState {
+        public final ApiError error;
+        public final String message;
+        public final boolean sending;
+
+        ReminderState(ApiError error, String message, boolean sending) {
+            this.error = error;
+            this.message = message;
+            this.sending = sending;
         }
     }
 
@@ -140,7 +155,9 @@ public final class OrdersViewModel extends ViewModel {
     private final MutableLiveData<DetailState> detailState =
             new MutableLiveData<>(new DetailState(null, null, false, null));
     private final MutableLiveData<BakeListState> bakeListState =
-            new MutableLiveData<>(new BakeListState(null, null, false, date));
+            new MutableLiveData<>(new BakeListState(null, null, null, false, date));
+    private final MutableLiveData<ReminderState> reminderState =
+            new MutableLiveData<>(new ReminderState(null, null, false));
     private UiState lastState = EMPTY;
 
     @Inject
@@ -172,6 +189,11 @@ public final class OrdersViewModel extends ViewModel {
     @NonNull
     public LiveData<BakeListState> getBakeListState() {
         return bakeListState;
+    }
+
+    @NonNull
+    public LiveData<ReminderState> getReminderState() {
+        return reminderState;
     }
 
     public UiState getLastState() {
@@ -260,10 +282,14 @@ public final class OrdersViewModel extends ViewModel {
     }
 
     public void preview(String eventType, String orderId) {
+        preview(eventType, "ORDER", orderId);
+    }
+
+    public void preview(String eventType, String entityType, String entityId) {
         previewState.postValue(new PreviewState(null, null, true));
         background.execute(() -> {
             ApiCallResult<NotificationRecipientPreview> result =
-                    repository.preview(eventType, orderId);
+                    repository.preview(eventType, entityType, entityId);
             ui.post(() -> {
                 if (result instanceof ApiCallResult.Success) {
                     previewState.setValue(new PreviewState(
@@ -298,22 +324,60 @@ public final class OrdersViewModel extends ViewModel {
     }
 
     public void loadBakeList(String date) {
-        OrderModels.BakeList prior = bakeListState.getValue() == null
-                || !date.equals(bakeListState.getValue().date)
-                ? null : bakeListState.getValue().bakeList;
-        bakeListState.postValue(new BakeListState(
-                prior, null, true, date));
+        BakeListState previous = bakeListState.getValue();
+        boolean dateChanged = previous == null || !date.equals(previous.date);
+        if (dateChanged) {
+            reminderState.postValue(new ReminderState(null, null, false));
+        }
+        OrderModels.BakeList prior = dateChanged ? null : previous.bakeList;
+        MenuDate priorDate = dateChanged ? null : previous.menuDate;
+        bakeListState.postValue(new BakeListState(prior, priorDate, null, true, date));
         background.execute(() -> {
             ApiCallResult<OrderModels.BakeList> result = repository.bakeList(date);
+            ApiCallResult<Menu> menuResult = menuForDate(date);
+            ui.post(() -> {
+                OrderModels.BakeList bakeList = null;
+                MenuDate menuDate = null;
+                ApiError error = null;
+                if (result instanceof ApiCallResult.Success) {
+                    bakeList = ((ApiCallResult.Success<OrderModels.BakeList>) result).getValue();
+                } else {
+                    error = ((ApiCallResult.Failure<OrderModels.BakeList>) result).getError();
+                }
+                if (menuResult instanceof ApiCallResult.Success) {
+                    Menu menu = ((ApiCallResult.Success<Menu>) menuResult).getValue();
+                    menuDate = findMenuDate(menu, date);
+                } else if (error == null) {
+                    error = ((ApiCallResult.Failure<Menu>) menuResult).getError();
+                }
+                bakeListState.setValue(new BakeListState(bakeList, menuDate, error, false, date));
+            });
+        });
+    }
+
+    private static MenuDate findMenuDate(Menu menu, String bakeDate) {
+        if (menu == null || menu.dates == null) return null;
+        for (MenuDate menuDate : menu.dates) {
+            if (bakeDate.equals(menuDate.bakeDate)) return menuDate;
+        }
+        return null;
+    }
+
+    public void sendReminder(String menuDateId) {
+        if (menuDateId == null || menuDateId.isEmpty()) return;
+        ReminderState current = reminderState.getValue();
+        if (current != null && current.sending) return;
+        reminderState.postValue(new ReminderState(null, null, true));
+        background.execute(() -> {
+            ApiCallResult<Void> result = repository.sendReminder(menuDateId);
             ui.post(() -> {
                 if (result instanceof ApiCallResult.Success) {
-                    bakeListState.setValue(new BakeListState(
-                            ((ApiCallResult.Success<OrderModels.BakeList>) result).getValue(),
-                            null, false, date));
+                    reminderState.setValue(new ReminderState(null, "Reminder queued.", false));
+                    BakeListState bakeState = bakeListState.getValue();
+                    if (bakeState != null) loadBakeList(bakeState.date);
                 } else {
-                    bakeListState.setValue(new BakeListState(null,
-                            ((ApiCallResult.Failure<OrderModels.BakeList>) result).getError(),
-                            false, date));
+                    ApiError error = ((ApiCallResult.Failure<Void>) result).getError();
+                    reminderState.setValue(new ReminderState(error, null, false));
                 }
             });
         });

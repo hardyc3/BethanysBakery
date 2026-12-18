@@ -227,7 +227,7 @@ public class OrdersFragment extends Fragment {
         pendingAction = action;
         pendingOrder = order;
         viewModel.preview(action == OrdersViewModel.Action.ACCEPT
-                ? "ORDER_ACCEPTED" : "ORDER_READY", order.id);
+                ? "ORDER_ACCEPTED" : "ORDER_READY", "ORDER", order.id);
     }
 
     private void renderPreview(OrdersViewModel.PreviewState result) {
@@ -237,28 +237,20 @@ public class OrdersFragment extends Fragment {
         }
         if (result.error != null) {
             statusText.setText(errorMessage(result.error));
+            pendingAction = null;
+            pendingOrder = null;
             return;
         }
         if (result.preview == null || pendingAction == null || pendingOrder == null) return;
         NotificationRecipientPreview preview = result.preview;
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.preview_notification_title, preview.eventType))
-                .setMessage(getString(R.string.recipient_preview_count,
-                        preview.customerCount, preview.eventType)
-                        + "\n" + getString(R.string.orders_notification_note))
-                .setNegativeButton(android.R.string.cancel, null)
-                .setNeutralButton(R.string.preview_masked_recipients, (ignored, which) ->
-                        openRecipientPreview(preview))
-                .setPositiveButton(R.string.confirm_action, (ignored, which) ->
-                        viewModel.execute(pendingAction, pendingOrder, null))
-                .create();
-        dialog.show();
-    }
-
-    private void openRecipientPreview(NotificationRecipientPreview preview) {
-        Intent intent = new Intent(requireContext(), RecipientPreviewActivity.class);
-        intent.putExtra("preview", preview);
-        startActivity(intent);
+        OrdersViewModel.Action action = pendingAction;
+        OrderModels.AdminOrder order = pendingOrder;
+        pendingAction = null;
+        pendingOrder = null;
+        com.bethanysbakery.admin.feature.notifications.NotificationPreviewUi.showOrderActionPreview(
+                requireContext(), preview, order.id,
+                getString(R.string.orders_notification_note),
+                () -> viewModel.execute(action, order, null));
     }
 
     private void openDetail(String orderId) {

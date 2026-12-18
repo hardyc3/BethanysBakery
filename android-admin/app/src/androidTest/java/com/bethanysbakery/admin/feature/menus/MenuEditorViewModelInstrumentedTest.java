@@ -164,7 +164,7 @@ public class MenuEditorViewModelInstrumentedTest {
         assertEquals(2, state.recipientPreview.channelCounts.sms.intValue());
 
         RecordedRequest request = server.takeRequest();
-        assertEquals("/notifications/recipient-preview", request.getTarget());
+        assertEquals("/notifications/recipient-preview?page=0&size=20", request.getTarget());
     }
 
     /* ---------- helpers ---------- */

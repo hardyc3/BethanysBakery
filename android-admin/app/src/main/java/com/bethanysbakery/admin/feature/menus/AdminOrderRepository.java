@@ -66,9 +66,18 @@ public final class AdminOrderRepository {
     }
 
     public ApiCallResult<NotificationRecipientPreview> preview(String eventType, String orderId) {
+        return preview(eventType, "ORDER", orderId);
+    }
+
+    public ApiCallResult<NotificationRecipientPreview> preview(String eventType, String entityType,
+                                                               String entityId) {
         NotificationRecipientPreviewRequest request = new NotificationRecipientPreviewRequest(
-                eventType, "ORDER", orderId);
-        return execute(() -> api.previewNotificationRecipients(request).execute(), false);
+                eventType, entityType, entityId);
+        return execute(() -> api.previewNotificationRecipients(request, 0, 20).execute(), false);
+    }
+
+    public ApiCallResult<Void> sendReminder(String menuDateId) {
+        return execute(() -> api.sendMenuDateReminder(menuDateId).execute(), true);
     }
 
     public ApiCallResult<OrderModels.AdminOrder> accept(String orderId) {

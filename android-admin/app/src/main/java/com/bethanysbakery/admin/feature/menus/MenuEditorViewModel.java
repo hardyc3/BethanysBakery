@@ -9,6 +9,7 @@ import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -111,6 +112,23 @@ public final class MenuEditorViewModel extends ViewModel {
         }
     }
 
+    public static final class CancelPreviewState {
+        public final NotificationRecipientPreview preview;
+        public final ApiError error;
+        public final boolean loading;
+        public final boolean forDate;
+        public final String entityId;
+
+        CancelPreviewState(NotificationRecipientPreview preview, ApiError error,
+                           boolean loading, boolean forDate, String entityId) {
+            this.preview = preview;
+            this.error = error;
+            this.loading = loading;
+            this.forDate = forDate;
+            this.entityId = entityId;
+        }
+    }
+
     private final MenuRepository repository;
     private final Executor background;
     private final UiPoster ui;
@@ -127,7 +145,11 @@ public final class MenuEditorViewModel extends ViewModel {
 
     private final MutableLiveData<EditorUiState> state = new MutableLiveData<>(INITIAL_STATE);
     private final MutableLiveData<ApiCallResult<PublicConfig>> publicConfig = new MutableLiveData<>();
+    private final MutableLiveData<CancelPreviewState> cancelPreview = new MutableLiveData<>(
+            new CancelPreviewState(null, null, false, false, null));
     private EditorUiState lastState = INITIAL_STATE;
+    private CancelPreviewState lastCancelPreview =
+            new CancelPreviewState(null, null, false, false, null);
     private ApiCallResult<PublicConfig> lastPublicConfig;
 
     @Inject
@@ -148,6 +170,15 @@ public final class MenuEditorViewModel extends ViewModel {
 
     public LiveData<ApiCallResult<PublicConfig>> getPublicConfigState() {
         return publicConfig;
+    }
+
+    @NonNull
+    public LiveData<CancelPreviewState> getCancelPreviewState() {
+        return cancelPreview;
+    }
+
+    public CancelPreviewState getLastCancelPreview() {
+        return lastCancelPreview;
     }
 
     public ApiCallResult<PublicConfig> getLastPublicConfig() {
@@ -736,6 +767,52 @@ public final class MenuEditorViewModel extends ViewModel {
         });
     }
 
+    public void previewMenuCancellation() {
+        if (menu == null || menu.id == null) return;
+        loadCancellationPreview("MENU", menu.id, false);
+    }
+
+    public void previewSelectedDateCancellation() {
+        MenuDate date = selectedDate();
+        if (date == null) return;
+        loadCancellationPreview("MENU_DATE", date.id, true);
+    }
+
+    /** The confirmation dialog consumes the preview so rotation does not reopen it. */
+    public void consumeCancellationPreview() {
+        setCancelPreview(new CancelPreviewState(null, null, false, false, null));
+    }
+
+    private void loadCancellationPreview(String entityType, String entityId, boolean forDate) {
+        setCancelPreview(new CancelPreviewState(null, null, true, forDate, entityId));
+        NotificationRecipientPreviewRequest request = new NotificationRecipientPreviewRequest(
+                "MENU_CANCELLED", entityType, entityId);
+        background.execute(() -> {
+            ApiCallResult<NotificationRecipientPreview> result =
+                    repository.previewNotificationRecipients(request);
+            ui.post(() -> {
+                if (result instanceof ApiCallResult.Success) {
+                    setCancelPreview(new CancelPreviewState(
+                            ((ApiCallResult.Success<NotificationRecipientPreview>) result)
+                                    .getValue(), null, false, forDate, entityId));
+                } else {
+                    setCancelPreview(new CancelPreviewState(null,
+                            ((ApiCallResult.Failure<NotificationRecipientPreview>) result)
+                                    .getError(), false, forDate, entityId));
+                }
+            });
+        });
+    }
+
+    private void setCancelPreview(CancelPreviewState next) {
+        lastCancelPreview = next;
+        try {
+            cancelPreview.postValue(next);
+        } catch (Throwable ignored) {
+            // No main looper available (plain JVM unit tests); lastCancelPreview is the copy.
+        }
+    }
+
     public void publish() {
         if (menu == null || !menu.isDraft()) return;
         setState(new EditorUiState(menu, selectedDate(menu), false, null, false, null, null,
@@ -748,7 +825,7 @@ public final class MenuEditorViewModel extends ViewModel {
                 if (result instanceof ApiCallResult.Success) {
                     this.menu = ((ApiCallResult.Success<Menu>) result).getValue();
                     setState(new EditorUiState(this.menu, selectedDate(this.menu), false,
-                            null, false, null, "Menu published \u2014 customers notified.",
+                            null, false, null, publishMessage(this.menu),
                             this.menu.notificationEnabled == null || this.menu.notificationEnabled,
                             this.menu.notifyAt, false, null, null, false, null, false,
                             null));
@@ -829,6 +906,28 @@ public final class MenuEditorViewModel extends ViewModel {
     }
 
     /* ---------- helpers ---------- */
+
+    private static String publishMessage(Menu published) {
+        if (published == null) return "Menu published.";
+        if (Boolean.FALSE.equals(published.notificationEnabled)) {
+            return "Menu published. Customers were not notified.";
+        }
+        if (published.notifySentAt != null) {
+            return "Menu published \u2014 notification sent.";
+        }
+        if (published.notifyAt != null) {
+            String at = MenuDateUtils.formatDenverDateTime(published.notifyAt);
+            try {
+                if (Instant.parse(published.notifyAt).isAfter(Instant.now())) {
+                    return "Menu published \u2014 notification scheduled for " + at + ".";
+                }
+            } catch (RuntimeException ignored) {
+                return "Menu published \u2014 notification scheduled for " + at + ".";
+            }
+            return "Menu published \u2014 notification is queued to send now.";
+        }
+        return "Menu published.";
+    }
 
     /** Publish a state to LiveData (safe off the main thread) and keep a synchronous copy. */
     private void setState(EditorUiState next) {

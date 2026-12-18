@@ -12,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
-import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -30,14 +29,16 @@ import com.bethanysbakery.admin.core.network.ApiCallResult;
 import com.bethanysbakery.admin.core.network.ApiError;
 import com.bethanysbakery.admin.feature.config.PublicConfig;
 import com.bethanysbakery.admin.feature.menus.MenuEditorViewModel.EditorUiState;
+import com.bethanysbakery.admin.feature.notifications.RecipientPreviewActivity;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
 import java.util.concurrent.Executor;
-import java.util.function.Consumer;
 
 import javax.inject.Inject;
 
@@ -81,6 +82,9 @@ public final class MenuEditorActivity extends ComponentActivity {
     private Button saveDraftButton;
     private CheckBox notificationEnabled;
     private EditText notifyAt;
+    private TextView notificationDefault;
+    private Button useDefaultNotifyAt;
+    private TextView notificationState;
     private Button previewRecipientsButton;
     private TextView recipientChip;
     private Button viewRecipientsButton;
@@ -93,6 +97,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     private LocalDate selectedBakeDate;
     private String menuId;
     private boolean hasCompletedFirstResume;
+    private boolean renderingNotificationToggle;
     private String publicPickupAddress;
     private ApiError publicConfigError;
     @Override
@@ -122,6 +127,9 @@ public final class MenuEditorActivity extends ComponentActivity {
         saveDraftButton = findViewById(R.id.saveDraftButton);
         notificationEnabled = findViewById(R.id.notificationEnabled);
         notifyAt = findViewById(R.id.notifyAt);
+        notificationDefault = findViewById(R.id.notificationDefault);
+        useDefaultNotifyAt = findViewById(R.id.useDefaultNotifyAt);
+        notificationState = findViewById(R.id.notificationState);
         previewRecipientsButton = findViewById(R.id.previewRecipientsButton);
         recipientChip = findViewById(R.id.recipientChip);
         viewRecipientsButton = findViewById(R.id.viewRecipientsButton);
@@ -149,17 +157,17 @@ public final class MenuEditorActivity extends ComponentActivity {
 
         addDayButton.setOnClickListener(v -> pickBakeDate());
         saveDraftButton.setOnClickListener(v -> viewModel.saveDraft());
-        notificationEnabled.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton buttonView, boolean isChecked) {
-                viewModel.setNotificationEnabled(isChecked);
-            }
+        notificationEnabled.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            if (renderingNotificationToggle) return;
+            viewModel.setNotificationEnabled(isChecked);
         });
         previewRecipientsButton.setOnClickListener(v -> viewModel.previewRecipients());
         viewRecipientsButton.setOnClickListener(v -> openRecipientPreview());
+        notifyAt.setOnClickListener(v -> pickNotificationDateTime());
+        useDefaultNotifyAt.setOnClickListener(v -> viewModel.setNotifyAt(null));
         publishButton.setOnClickListener(v -> confirmPublish());
-        cancelMenuButton.setOnClickListener(v -> confirmCancelMenu());
-        cancelDateButton.setOnClickListener(v -> confirmCancelDate());
+        cancelMenuButton.setOnClickListener(v -> requestMenuCancellationPreview());
+        cancelDateButton.setOnClickListener(v -> requestDateCancellationPreview());
 
         pickupStarts.setOnClickListener(v -> pickTime(pickupStarts));
         pickupEnds.setOnClickListener(v -> pickTime(pickupEnds));
@@ -170,6 +178,7 @@ public final class MenuEditorActivity extends ComponentActivity {
         addPickupWindowButton.setOnClickListener(v -> showPickupWindowEditor(null));
 
         viewModel.getState().observe(this, this::render);
+        viewModel.getCancelPreviewState().observe(this, this::renderCancellationPreview);
     }
 
     @Override
@@ -190,6 +199,7 @@ public final class MenuEditorActivity extends ComponentActivity {
         showError(state.error, null, true);
         showError(state.saveError, "Save failed: ", false);
         showError(state.publishError, "Publish failed: ", false);
+        showError(state.previewError, "Preview failed: ", true);
         showError(state.cancelError, "Cancel failed: ", false);
         if (publicConfigError != null && state.error == null && state.saveError == null
                 && state.publishError == null && state.cancelError == null) {
@@ -388,17 +398,53 @@ public final class MenuEditorActivity extends ComponentActivity {
         boolean draft = state.menu != null && state.menu.isDraft();
 
         notificationEnabled.setEnabled(hasMenu && draft);
+        renderingNotificationToggle = true;
         notificationEnabled.setChecked(state.notificationEnabled);
+        renderingNotificationToggle = false;
+
         notifyAt.setEnabled(hasMenu && draft);
-        notifyAt.setText(state.notifyAt == null ? "" : state.notifyAt);
+        notifyAt.setText(state.notifyAt == null ? ""
+                : MenuDateUtils.formatDenverDateTime(state.notifyAt));
+        LocalDate firstBake = firstActiveBakeDate(state.menu);
+        boolean defaultVisible = draft && state.notifyAt == null;
+        notificationDefault.setVisibility(defaultVisible ? View.VISIBLE : View.GONE);
+        if (defaultVisible) {
+            String defaultAt = MenuDateUtils.defaultNotifyAt(firstBake);
+            notificationDefault.setText(defaultAt == null
+                    ? getString(R.string.notification_default_unavailable)
+                    : getString(R.string.notification_default_at,
+                    MenuDateUtils.formatDenverDateTime(defaultAt)));
+        }
+        useDefaultNotifyAt.setVisibility(draft && state.notifyAt != null
+                ? View.VISIBLE : View.GONE);
+
+        renderNotificationState(state);
 
         previewRecipientsButton.setEnabled(hasMenu && draft);
         viewRecipientsButton.setEnabled(state.recipientPreview != null);
 
         if (state.recipientPreview != null) {
+            NotificationRecipientPreview preview = state.recipientPreview;
+            RecipientChannelCounts counts = preview.channelCounts;
+            StringBuilder chip = new StringBuilder();
+            chip.append(getString(R.string.preview_event_label,
+                    eventLabel(preview.eventType)));
+            String scheduledAt = state.notifyAt != null ? state.notifyAt : MenuDateUtils.defaultNotifyAt(firstBake);
+            if (scheduledAt != null) {
+                chip.append('\n').append(getString(R.string.publish_confirmation_at,
+                        MenuDateUtils.formatDenverDateTime(scheduledAt)));
+            } else {
+                chip.append('\n').append(getString(R.string.publish_confirmation_now));
+            }
+            chip.append('\n').append(getString(R.string.recipients_channel_breakdown,
+                    preview.customerCount, counts == null ? 0 : counts.email,
+                    counts == null ? 0 : counts.sms));
+            if (preview.asOf != null) {
+                chip.append('\n').append(getString(R.string.recipients_as_of_note,
+                        MenuDateUtils.formatDenverDateTime(preview.asOf)));
+            }
+            recipientChip.setText(chip.toString());
             recipientChip.setVisibility(View.VISIBLE);
-            recipientChip.setText(getString(R.string.recipients_will_be_notified,
-                    state.recipientPreview.customerCount));
         } else {
             recipientChip.setVisibility(View.GONE);
         }
@@ -408,6 +454,28 @@ public final class MenuEditorActivity extends ComponentActivity {
         publishButton.setEnabled(draft && !state.publishing);
         cancelMenuButton.setVisibility(published ? View.VISIBLE : View.GONE);
         cancelMenuButton.setText(getString(R.string.cancel_menu));
+    }
+
+    private void renderNotificationState(EditorUiState state) {
+        Menu menu = state.menu;
+        if (menu == null) {
+            notificationState.setVisibility(View.GONE);
+            return;
+        }
+        if (Boolean.FALSE.equals(menu.notificationEnabled)) {
+            notificationState.setText(R.string.notification_disabled_label);
+            notificationState.setVisibility(View.VISIBLE);
+        } else if (menu.notifySentAt != null) {
+            notificationState.setText(getString(R.string.notification_sent_label,
+                    MenuDateUtils.formatDenverDateTime(menu.notifySentAt)));
+            notificationState.setVisibility(View.VISIBLE);
+        } else if (menu.notifyAt != null) {
+            notificationState.setText(getString(R.string.notification_scheduled_label,
+                    MenuDateUtils.formatDenverDateTime(menu.notifyAt)));
+            notificationState.setVisibility(View.VISIBLE);
+        } else {
+            notificationState.setVisibility(View.GONE);
+        }
     }
 
     private View itemCard(Offering offering, boolean canEdit) {
@@ -496,6 +564,41 @@ public final class MenuEditorActivity extends ComponentActivity {
             viewModel.addBakingDay(chosen);
         }, now.getYear(), now.getMonthValue() - 1, now.getDayOfMonth());
         dialog.show();
+    }
+
+    private void pickNotificationDateTime() {
+        EditorUiState state = viewModel.getLastState();
+        if (state == null || state.menu == null || !state.isDraft()) return;
+        LocalDateTime current = state.notifyAt == null
+                ? null : MenuDateUtils.toDenverLocal(state.notifyAt);
+        LocalDate base = firstActiveBakeDate(state.menu);
+        if (base == null) base = LocalDate.now(MenuDateUtils.denver());
+        LocalDate initialDate = current != null ? current.toLocalDate() : base.minusDays(4);
+        int hour = current == null ? 9 : current.getHour();
+        int minute = current == null ? 0 : current.getMinute();
+        new DatePickerDialog(this, (view, year, month, day) -> {
+            LocalDate chosen = LocalDate.of(year, month + 1, day);
+            new TimePickerDialog(this, (timeView, selectedHour, selectedMinute) ->
+                    viewModel.setNotifyAt(MenuDateUtils.toUtcInstant(chosen,
+                            LocalTime.of(selectedHour, selectedMinute))),
+                    hour, minute, true).show();
+        }, initialDate.getYear(), initialDate.getMonthValue() - 1, initialDate.getDayOfMonth())
+                .show();
+    }
+
+    private static LocalDate firstActiveBakeDate(Menu menu) {
+        if (menu == null || menu.dates == null) return null;
+        LocalDate first = null;
+        for (MenuDate date : menu.dates) {
+            if (date == null || date.isCancelled()) continue;
+            LocalDate parsed = MenuDateUtils.parseLocalDate(date.bakeDate);
+            if (parsed != null && (first == null || parsed.isBefore(first))) first = parsed;
+        }
+        return first;
+    }
+
+    private String eventLabel(String eventType) {
+        return eventType == null ? "" : eventType.replace('_', ' ');
     }
 
     private void pickTime(EditText target) {
@@ -612,7 +715,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private void applyPickupSettings() {
-        EditorUiState state = viewModel.getState().getValue();
+        EditorUiState state = viewModel.getLastState();
         if (state == null || !state.isDraft()) return;
         MenuDate date = state.selectedDate;
         if (date == null || selectedBakeDate == null) {
@@ -683,7 +786,7 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private void openManage(String offeringId) {
-        EditorUiState state = viewModel.getState().getValue();
+        EditorUiState state = viewModel.getLastState();
         if (state == null || state.menu == null || state.selectedDate == null) return;
         Intent intent = new Intent(this, OfferingActivity.class);
         intent.putExtra("menuId", state.menu.id);
@@ -693,68 +796,136 @@ public final class MenuEditorActivity extends ComponentActivity {
     }
 
     private boolean draftMenu() {
-        EditorUiState state = viewModel.getState().getValue();
+        EditorUiState state = viewModel.getLastState();
         return state != null && state.menu != null && state.menu.isDraft();
     }
 
     private void openRecipientPreview() {
-        EditorUiState state = viewModel.getState().getValue();
+        EditorUiState state = viewModel.getLastState();
         if (state == null || state.recipientPreview == null) return;
         Intent intent = new Intent(this, RecipientPreviewActivity.class);
-        intent.putExtra("preview", state.recipientPreview);
+        intent.putExtra(RecipientPreviewActivity.EXTRA_EVENT_TYPE, "MENU_PUBLISHED");
+        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_TYPE, "MENU");
+        intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_ID, state.menu.id);
         startActivity(intent);
     }
 
     private void confirmPublish() {
-        EditorUiState state = viewModel.getState().getValue();
+        EditorUiState state = viewModel.getLastState();
         if (state == null || state.menu == null) return;
+        StringBuilder message = new StringBuilder(state.notificationEnabled
+                ? getString(R.string.publish_menu_body_on)
+                : getString(R.string.publish_menu_body_off));
+        if (state.notificationEnabled) {
+            if (state.recipientPreview != null) {
+                RecipientChannelCounts counts = state.recipientPreview.channelCounts;
+                message.append('\n').append(getString(R.string.publish_confirmation_count,
+                        state.recipientPreview.customerCount,
+                        counts == null ? 0 : counts.email, counts == null ? 0 : counts.sms));
+                if (state.recipientPreview.asOf != null) {
+                    message.append('\n').append(getString(R.string.recipients_as_of_note,
+                            MenuDateUtils.formatDenverDateTime(state.recipientPreview.asOf)));
+                }
+            }
+            String at = state.notifyAt;
+            if (at == null) at = MenuDateUtils.defaultNotifyAt(firstActiveBakeDate(state.menu));
+            if (at != null) {
+                boolean future = true;
+                try {
+                    future = Instant.parse(at).isAfter(Instant.now());
+                } catch (RuntimeException ignored) {
+                    // Keep the scheduled label for unparseable server values.
+                }
+                message.append('\n').append(future
+                        ? getString(R.string.publish_confirmation_at,
+                        MenuDateUtils.formatDenverDateTime(at))
+                        : getString(R.string.publish_confirmation_now));
+            }
+        }
         new AlertDialog.Builder(this)
                 .setTitle(getString(R.string.publish_menu_title))
-                .setMessage(getString(R.string.publish_menu_body,
-                        state.notificationEnabled ? getString(R.string.notify_on)
-                                : getString(R.string.notify_off)))
+                .setMessage(message)
                 .setPositiveButton(getString(R.string.publish_changes), (d, w) -> viewModel.publish())
                 .setNegativeButton(getString(android.R.string.cancel), null)
                 .show();
     }
 
-    private void confirmCancelMenu() {
-        EditorUiState state = viewModel.getState().getValue();
+    private void requestMenuCancellationPreview() {
+        EditorUiState state = viewModel.getLastState();
         if (state == null || state.menu == null) return;
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.cancel_menu_title))
-                .setMessage(getString(R.string.cancel_menu_body))
-                .setPositiveButton(getString(R.string.cancel_menu), (d, w) ->
-                        askCancelReason(viewModel::cancelMenu))
-                .setNegativeButton(getString(android.R.string.cancel), null)
-                .show();
+        showStatus(getString(R.string.loading_recipient_preview));
+        viewModel.previewMenuCancellation();
     }
 
-    private void confirmCancelDate() {
-        EditorUiState state = viewModel.getState().getValue();
+    private void requestDateCancellationPreview() {
+        EditorUiState state = viewModel.getLastState();
         if (state == null || !state.hasSelectedDate()) return;
-        new AlertDialog.Builder(this)
-                .setTitle(getString(R.string.cancel_date_title))
-                .setMessage(getString(R.string.cancel_date_body))
-                .setPositiveButton(getString(R.string.cancel_menu), (d, w) ->
-                        askCancelReason(viewModel::cancelSelectedDate))
-                .setNegativeButton(getString(android.R.string.cancel), null)
-                .show();
+        showStatus(getString(R.string.loading_recipient_preview));
+        viewModel.previewSelectedDateCancellation();
     }
 
-    /** Prompt for an optional cancellation reason, then invoke the supplied cancel action. */
-    private void askCancelReason(Consumer<String> onConfirmed) {
-        View prompt = LayoutInflater.from(this).inflate(
-                R.layout.dialog_cancel_reason, null, false);
-        EditText reason = prompt.findViewById(R.id.cancelReason);
-        new AlertDialog.Builder(this)
-                .setView(prompt)
-                .setPositiveButton(getString(R.string.cancel_confirm), (d2, w2) -> {
-                    String reasonText = reason.getText().toString().trim();
-                    onConfirmed.accept(reasonText.isEmpty() ? null : reasonText);
-                })
-                .setNegativeButton(getString(android.R.string.cancel), null)
-                .show();
+    private void renderCancellationPreview(MenuEditorViewModel.CancelPreviewState state) {
+        if (state == null) return;
+        if (state.loading) {
+            showStatus(getString(R.string.loading_recipient_preview));
+            return;
+        }
+        statusMessage.setVisibility(View.GONE);
+        if (state.error != null) {
+            showError(state.error, getString(R.string.cancel_preview_failed) + " ", true);
+            viewModel.consumeCancellationPreview();
+            return;
+        }
+        if (state.preview == null) return;
+        showCancellationConfirmation(state.preview, state.forDate, state.entityId);
+        viewModel.consumeCancellationPreview();
+    }
+
+    private void showCancellationConfirmation(NotificationRecipientPreview preview,
+                                              boolean forDate, String previewEntityId) {
+        EditorUiState state = viewModel.getLastState();
+        if (state == null || state.menu == null) return;
+        String entityType = forDate ? "MENU_DATE" : "MENU";
+        String entityId = previewEntityId != null ? previewEntityId
+                : (forDate && state.selectedDate != null ? state.selectedDate.id : state.menu.id);
+
+        View form = LayoutInflater.from(this)
+                .inflate(R.layout.dialog_cancel_confirmation, null, false);
+        TextView recipients = form.findViewById(R.id.cancelRecipients);
+        RecipientChannelCounts counts = preview.channelCounts;
+        recipients.setText(getString(R.string.cancel_recipients, preview.customerCount,
+                counts == null ? 0 : counts.email, counts == null ? 0 : counts.sms));
+        EditText reason = form.findViewById(R.id.cancelReason);
+        CheckBox acknowledgement = form.findViewById(R.id.cancelAcknowledgement);
+
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(forDate ? R.string.cancel_date_title : R.string.cancel_menu_title)
+                .setView(form)
+                .setPositiveButton(R.string.cancel_confirm, null)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setNeutralButton(R.string.view_recipients, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!acknowledgement.isChecked()) {
+                    Toast.makeText(this, R.string.cancel_ack_required, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String text = reason.getText().toString().trim();
+                String optionalReason = text.isEmpty() ? null : text;
+                dialog.dismiss();
+                if (forDate) viewModel.cancelSelectedDate(optionalReason);
+                else viewModel.cancelMenu(optionalReason);
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                Intent intent = new Intent(this, RecipientPreviewActivity.class);
+                intent.putExtra(RecipientPreviewActivity.EXTRA_EVENT_TYPE, "MENU_CANCELLED");
+                intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_TYPE, entityType);
+                intent.putExtra(RecipientPreviewActivity.EXTRA_ENTITY_ID, entityId);
+                startActivity(intent);
+            });
+        });
+        dialog.show();
     }
 
     /* ---------- formatting helpers ---------- */
